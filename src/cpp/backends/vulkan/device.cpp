@@ -96,7 +96,8 @@ namespace ghi
 
       if (!validation_found)
       {
-        logger.warn("validation layer '{}' not found. Debugging will be disabled.", validation_layer_name);
+        logger.warn("validation layer '{}' not found. Debugging will be disabled.",
+                    std::string_view{validation_layer_name});
         validation_enabled = false;
       }
     }
@@ -515,7 +516,7 @@ namespace ghi
       return fail("failed to find suitable graphics hardware.");
 
     vkGetPhysicalDeviceProperties(physical_device, &props);
-    logger.info("using the hardware device '{}'", props.deviceName);
+    logger.info("using the hardware device '{}'", std::string_view{props.deviceName});
 
     return Pair<VkPhysicalDevice, VkPhysicalDeviceProperties>{physical_device, props};
   }
@@ -531,9 +532,9 @@ namespace ghi
     auto &logger = auxid::get_thread_logger();
 
     if (messageSeverity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT)
-      logger.error("[Validation]: {}", pCallbackData->pMessage);
+      logger.error("[Validation]: {}", std::string_view{pCallbackData->pMessage ? pCallbackData->pMessage : ""});
     else if (messageSeverity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT)
-      logger.warn("[Validation]: {}", pCallbackData->pMessage);
+      logger.warn("[Validation]: {}", std::string_view{pCallbackData->pMessage ? pCallbackData->pMessage : ""});
 
     return VK_FALSE;
   }
