@@ -3,13 +3,20 @@
   <br/>
   <br/>
 
-  <img src="https://img.shields.io/badge/standard-C%2B%2B20-darkred.svg" alt="C++ Standard"/>
-  <img src="https://img.shields.io/badge/compiler-MSVC_|_Clang-darkgreen.svg" alt="Compiler"/>
+  <img src="https://img.shields.io/badge/standard-C%2B%2B23-darkred.svg" alt="C++ Standard"/>
+  <img src="https://img.shields.io/badge/compiler-MSVC_|_Clang_|_GCC-darkgreen.svg" alt="Compiler"/>
 
   <p style="padding-top: 0.2rem;">
     <b>IAGHI: IA Graphics Hardware Interface</b>
   </p>
 </div>
+
+> [!NOTE]
+> IAGHI has been migrated to a module-only API.
+>
+> If you're a current license holder, you should have received an email from IASoft detailing the changes, alongside a full migration guide, a repository link for header-only API security updates and a rationale for this decision.
+>
+> If you have (or previously held) a license to this library but didn't recieve the email, please raise a support ticket through IASoft Client Dashboard!
 
 ## **Overview**
 **IAGHI** is a modern, lightweight, and explicit C++ graphics abstraction layer built over Vulkan. It is designed to significantly reduce the boilerplate required to render modern 3D graphics while maintaining the performance characteristics and explicit control of low-level APIs.
@@ -42,6 +49,15 @@ IAGHI includes several examples to help you get started:
 - **Render to Texture** (`examples/render-to-texture`): Demonstrates rendering to an off-screen texture and using it in a subsequent rendering pass.
 
 ## **Quick Look**
+
+IAGHI is consumed as C++23 modules (no public headers). Link against the `IAGHI` target and import the API:
+
+```cpp
+#include <auxid/macros.hpp> // AU_TRY_* macros
+
+import iaghi;
+import iaghi.utils; // optional helpers (shaders, staging uploads, default textures)
+```
 
 Here is a conceptual overview of how to interact with the API:
 

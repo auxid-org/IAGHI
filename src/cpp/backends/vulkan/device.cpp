@@ -7,10 +7,29 @@
 // A copy of this license is included in the LICENSE file at the root of this project,
 // and is also available at <https://polyformproject.org/licenses/noncommercial/1.0.0>.
 
-#include <backends/vulkan/device.hpp>
+module;
+
+#include <cstring>
+#include <functional>
+#include <span>
+
+#include <volk.h>
+#include <vk_mem_alloc.h>
+
+#include <auxid/macros.hpp>
+
+import auxid;
+
+#include "../../../internal/vulkan_macros.hpp"
+
+module iaghi.vulkan;
+
+import auxid;
+import iaghi.definitions;
 
 namespace ghi
 {
+  using namespace au;
   VKAPI_ATTR VkBool32 VKAPI_CALL debug_callback(VkDebugUtilsMessageSeverityFlagBitsEXT messageSeverity,
                                                 VkDebugUtilsMessageTypeFlagsEXT messageType,
                                                 const VkDebugUtilsMessengerCallbackDataEXT *pCallbackData,
@@ -77,7 +96,7 @@ namespace ghi
 
       if (!validation_found)
       {
-        logger.warn("validation layer '%s' not found. Debugging will be disabled.", validation_layer_name);
+        logger.warn("validation layer '{}' not found. Debugging will be disabled.", validation_layer_name);
         validation_enabled = false;
       }
     }
@@ -112,7 +131,7 @@ namespace ghi
     instance_create_info.pApplicationInfo = &application_info;
 
     if (instance_version < application_info.apiVersion)
-      return fail("IAVis requires graphics hardware that supports at least Vulkan API version '%u'",
+      return fail("IAVis requires graphics hardware that supports at least Vulkan API version '{}'",
                   VULKAN_API_VERSION);
 
     VK_CALL(vkCreateInstance(&instance_create_info, nullptr, &result.m_instance), "Creating Vulkan instance");
@@ -496,7 +515,7 @@ namespace ghi
       return fail("failed to find suitable graphics hardware.");
 
     vkGetPhysicalDeviceProperties(physical_device, &props);
-    logger.info("using the hardware device '%s'", props.deviceName);
+    logger.info("using the hardware device '{}'", props.deviceName);
 
     return Pair<VkPhysicalDevice, VkPhysicalDeviceProperties>{physical_device, props};
   }
@@ -512,9 +531,9 @@ namespace ghi
     auto &logger = auxid::get_thread_logger();
 
     if (messageSeverity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT)
-      logger.error("[Validation]: %s", pCallbackData->pMessage);
+      logger.error("[Validation]: {}", pCallbackData->pMessage);
     else if (messageSeverity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT)
-      logger.warn("[Validation]: %s", pCallbackData->pMessage);
+      logger.warn("[Validation]: {}", pCallbackData->pMessage);
 
     return VK_FALSE;
   }

@@ -7,11 +7,14 @@
 // A copy of this license is included in the LICENSE file at the root of this project,
 // and is also available at <https://polyformproject.org/licenses/noncommercial/1.0.0>.
 
-#include <auxid/auxid.hpp>
-#include <auxid/containers/vec.hpp>
+#include <cstring>
+#include <utility>
 
-#include <iaghi/iaghi.hpp>
-#include <iaghi/utils.hpp>
+#include <auxid/macros.hpp>
+
+import auxid;
+import iaghi;
+import iaghi.utils;
 
 namespace ghi
 {
@@ -85,8 +88,8 @@ void main() {
     Buffer input_buffer{};
     Buffer output_buffer{};
 
-    if (!create_buffers(device, {input_buffer_desc, output_buffer_desc}, {&input_buffer, &output_buffer}))
-      return fail("Failed to create buffers");
+    AU_TRY_DISCARD(create_buffers(device, span_from({input_buffer_desc, output_buffer_desc}),
+                                  span_from({&input_buffer, &output_buffer})));
 
     // Upload initial data to input buffer
     void *input_mapped = map_buffer(device, input_buffer);
@@ -116,16 +119,11 @@ void main() {
     };
 
     BindingLayout binding_layout{};
-    if (!create_binding_layouts(device, {{layout_entries}}, {&binding_layout}))
-    {
-      return fail("Failed to create binding layout");
-    }
+    AU_TRY_DISCARD(create_binding_layouts(device, span_from({Span<const BindingLayoutEntry>(layout_entries)}),
+                                          span_from({&binding_layout})));
 
     DescriptorTable descriptor_table{};
-    if (!create_descriptor_tables(device, false, binding_layout, {&descriptor_table}))
-    {
-      return fail("Failed to create descriptor table");
-    }
+    AU_TRY_DISCARD(create_descriptor_tables(device, false, binding_layout, span_from({&descriptor_table})));
 
     DescriptorUpdate descriptor_updates[] = {
         {
@@ -142,18 +140,20 @@ void main() {
         },
     };
 
-    update_descriptor_tables(device, descriptor_updates);
+    update_descriptor_tables(device, Span<const DescriptorUpdate>(descriptor_updates));
 
     AU_TRY_VAR(compute_shader, utils::create_shader_from_glsl(device, COMPUTE_SHADER_SRC, EShaderStage::Compute));
 
+    const PushConstantRange push_constant_range{
+        .offset = 0,
+        .size = sizeof(u32),
+        .stages = EShaderStage::Compute,
+    };
+
     ComputePipelineDesc pipeline_desc{
         .compute_shader = compute_shader,
-        .binding_layouts = {binding_layout},
-        .push_constant_ranges = {{
-            .offset = 0,
-            .size = sizeof(u32),
-            .stages = EShaderStage::Compute,
-        }},
+        .binding_layouts = Span<const BindingLayout>(&binding_layout, 1),
+        .push_constant_ranges = Span<const PushConstantRange>(&push_constant_range, 1),
     };
 
     AU_TRY_VAR(pipeline, create_compute_pipeline(device, pipeline_desc));
@@ -190,7 +190,7 @@ void main() {
     {
       if (output_data[i] != initial_data[i] * 2.0f)
       {
-        logger.error("Data mismatch at index %u: expected %f, got %f", i, initial_data[i] * 2.0f, output_data[i]);
+        logger.error("Data mismatch at index {}: expected {}, got {}", i, initial_data[i] * 2.0f, output_data[i]);
         success = false;
       }
     }
@@ -203,9 +203,9 @@ void main() {
     unmap_buffer(device, output_buffer);
 
     destroy_pipeline(device, pipeline);
-    destroy_shaders(device, {compute_shader});
-    destroy_binding_layouts(device, {binding_layout});
-    destroy_buffers(device, {input_buffer, output_buffer});
+    destroy_shaders(device, span_from({compute_shader}));
+    destroy_binding_layouts(device, span_from({binding_layout}));
+    destroy_buffers(device, span_from({input_buffer, output_buffer}));
 
     destroy_device(device);
 
@@ -219,7 +219,7 @@ int main()
 
   if (const auto res = ghi::main(); !res)
   {
-    au::auxid::get_thread_logger().error("%s", res.error().c_str());
+    au::auxid::get_thread_logger().error("{}", res.error());
     return -1;
   }
 

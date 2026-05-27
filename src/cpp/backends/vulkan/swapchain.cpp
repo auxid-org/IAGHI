@@ -7,11 +7,27 @@
 // A copy of this license is included in the LICENSE file at the root of this project,
 // and is also available at <https://polyformproject.org/licenses/noncommercial/1.0.0>.
 
-#include <backends/vulkan/swapchain.hpp>
-#include <backends/vulkan/device.hpp>
+module;
+
+#include <algorithm>
+#include <span>
+
+#include <volk.h>
+
+#include <auxid/macros.hpp>
+
+import auxid;
+
+#include "../../../internal/vulkan_macros.hpp"
+
+module iaghi.vulkan;
+
+import auxid;
+import iaghi.definitions;
 
 namespace ghi
 {
+  using namespace au;
   auto VulkanSwapchain::create(VulkanDevice &device, u32 width, u32 height) -> Result<VulkanSwapchain>
   {
     VulkanSwapchain result{};
@@ -273,9 +289,11 @@ namespace ghi
       });
     }
     AU_TRY_DISCARD(device.execute_single_time_commands(
-        [&](VkCommandBuffer cmd) { cmd_pipeline_barrier(reinterpret_cast<CommandBuffer>(cmd), {}, depth_barriers); }));
+        [&](VkCommandBuffer cmd) {
+          VulkanBackend::cmd_pipeline_barrier(reinterpret_cast<CommandBuffer>(cmd), {}, depth_barriers);
+        }));
 
-    logger.info("recreated swapchain (%ux%ux%u)", m_extent.width, m_extent.height, create_info.minImageCount);
+    logger.info("recreated swapchain ({}x{}x{})", m_extent.width, m_extent.height, create_info.minImageCount);
 
     return {};
   }

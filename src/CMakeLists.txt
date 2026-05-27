@@ -8,11 +8,32 @@ add_library(IAGHI STATIC
         cpp/backends/vulkan/swapchain.cpp
 )
 
-target_include_directories(IAGHI PUBLIC
-        $<BUILD_INTERFACE:${IAGHI_ROOT}/include>
-        $<INSTALL_INTERFACE:include>
+set(IAGHI_PUBLIC_MODULE_FILES
+        modules/iaghi-definitions.cppm
+        modules/iaghi.cppm
 )
-target_include_directories(IAGHI PRIVATE hpp)
+
+if(IAGHI_BUILD_UTILS)
+    target_sources(IAGHI PRIVATE cpp/utils/utils.cpp)
+    list(APPEND IAGHI_PUBLIC_MODULE_FILES modules/iaghi-utils.cppm)
+    target_link_libraries(IAGHI PUBLIC
+            SPIRV
+            glslang
+            STB_CMake
+            glslang-default-resource-limits
+    )
+endif()
+
+target_sources(IAGHI
+        PUBLIC FILE_SET iaghi_modules TYPE CXX_MODULES
+        BASE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}"
+        FILES ${IAGHI_PUBLIC_MODULE_FILES}
+        PRIVATE FILE_SET iaghi_internal_modules TYPE CXX_MODULES
+        BASE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}"
+        FILES modules/iaghi-vulkan.cppm
+)
+
+set_target_properties(IAGHI PROPERTIES CXX_SCAN_FOR_MODULES ON)
 
 target_link_libraries(IAGHI PUBLIC
         libauxid
@@ -23,14 +44,6 @@ target_link_libraries(IAGHI PRIVATE
         GPUOpen::VulkanMemoryAllocator
 )
 
-if (IAGHI_BUILD_UTILS)
-    target_sources(IAGHI PRIVATE
-            cpp/utils/utils.cpp
-    )
-    target_link_libraries(IAGHI PUBLIC
-            SPIRV
-            glslang
-            STB_CMake
-            glslang-default-resource-limits
-    )
-endif ()
+target_include_directories(IAGHI PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}"
+)

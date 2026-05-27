@@ -1,19 +1,22 @@
 // IAGHI: IA Graphics Hardware Interface
 //
-// Copyright (C) 2026 I-A-S (ias@iasoft.dev)
-// Copyright (C) 2026 IASoft (PVT) LTD (contact@iasoft.dev)
-//
-// This source code is licensed under the PolyForm Noncommercial License 1.0.0.
-// A copy of this license is included in the LICENSE file at the root of this project,
-// and is also available at <https://polyformproject.org/licenses/noncommercial/1.0.0>.
+module;
 
-#pragma once
+#include <initializer_list>
 
-#include <auxid/auxid.hpp>
+export module iaghi.definitions;
 
-namespace ghi
+import auxid;
+
+export namespace ghi
 {
   using namespace au;
+
+  template<typename T>
+  [[nodiscard]] inline constexpr auto span_from(std::initializer_list<T> items) noexcept -> Span<const T>
+  {
+    return Span<const T>(items.begin(), static_cast<usize>(items.size()));
+  }
 
   // -----------------------------------------------------------------------------
   // Types
@@ -501,4 +504,97 @@ namespace ghi
     u64 offset{0};
     u64 size{~0ull};
   };
-} // namespace ghi
+
+  [[nodiscard]] inline auto is_depth_format(EFormat format) -> bool
+  {
+    return (format == EFormat::D16Unorm || format == EFormat::D16UnormS8Uint || format == EFormat::D24UnormS8Uint ||
+            format == EFormat::D32Sfloat || format == EFormat::D32SfloatS8Uint);
+  }
+
+  [[nodiscard]] inline auto is_compressed_format(EFormat format) -> bool
+  {
+    switch (format)
+    {
+    case EFormat::Bc1RgbUnormBlock:
+    case EFormat::Bc1RgbSrgbBlock:
+    case EFormat::Bc1RgbaUnormBlock:
+    case EFormat::Bc1RgbaSrgbBlock:
+    case EFormat::Bc2UnormBlock:
+    case EFormat::Bc2SrgbBlock:
+    case EFormat::Bc3UnormBlock:
+    case EFormat::Bc3SrgbBlock:
+    case EFormat::Bc5UnormBlock:
+    case EFormat::Bc5SnormBlock:
+      return true;
+    default:
+      return false;
+    }
+  }
+
+  [[nodiscard]] inline auto get_format_byte_size(EFormat format) -> u32
+  {
+    switch (format)
+    {
+    case EFormat::R8G8B8A8Unorm:
+    case EFormat::R8G8B8A8Srgb:
+    case EFormat::B8G8R8A8Srgb:
+    case EFormat::B8G8R8A8Unorm:
+      return 4;
+
+    case EFormat::R32Uint:
+    case EFormat::R32Float:
+      return 4;
+    case EFormat::R32G32Float:
+      return 8;
+    case EFormat::R32G32B32Float:
+      return 12;
+    case EFormat::R32G32B32A32Float:
+      return 16;
+
+    case EFormat::D16Unorm:
+      return 2;
+    case EFormat::D16UnormS8Uint:
+      return 3;
+    case EFormat::D24UnormS8Uint:
+      return 4;
+    case EFormat::D32Sfloat:
+      return 4;
+    case EFormat::D32SfloatS8Uint:
+      return 5;
+
+    case EFormat::Bc1RgbUnormBlock:
+    case EFormat::Bc1RgbSrgbBlock:
+    case EFormat::Bc1RgbaUnormBlock:
+    case EFormat::Bc1RgbaSrgbBlock:
+    case EFormat::Bc2UnormBlock:
+    case EFormat::Bc2SrgbBlock:
+    case EFormat::Bc3UnormBlock:
+    case EFormat::Bc3SrgbBlock:
+    case EFormat::Bc5UnormBlock:
+    case EFormat::Bc5SnormBlock:
+      return 0;
+
+    case EFormat::Undefined:
+    default:
+      return 0;
+    }
+  }
+
+  [[nodiscard]] inline auto get_compressed_format_block_size(EFormat format) -> u32
+  {
+    if (!is_compressed_format(format))
+      return 0;
+
+    switch (format)
+    {
+    case EFormat::Bc1RgbUnormBlock:
+    case EFormat::Bc1RgbaUnormBlock:
+    case EFormat::Bc1RgbSrgbBlock:
+    case EFormat::Bc1RgbaSrgbBlock:
+      return 8;
+
+    default:
+      return 16;
+    }
+  }
+}

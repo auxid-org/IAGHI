@@ -7,16 +7,33 @@
 // A copy of this license is included in the LICENSE file at the root of this project,
 // and is also available at <https://polyformproject.org/licenses/noncommercial/1.0.0>.
 
-#define VMA_IMPLEMENTATION
+module;
 
-#include <backends/vulkan/pipeline.hpp>
-#include <backends/vulkan/backend.hpp>
-#include <backends/vulkan/device.hpp>
-#include <backends/vulkan/buffer.hpp>
-#include <backends/vulkan/image.hpp>
+#define VMA_IMPLEMENTATION
+#define VMA_STATIC_VULKAN_FUNCTIONS 0
+#define VMA_DYNAMIC_VULKAN_FUNCTIONS 0
+
+#include <functional>
+#include <span>
+#include <utility>
+
+#include <volk.h>
+#include <vk_mem_alloc.h>
+
+#include <auxid/macros.hpp>
+
+import auxid;
+
+#include "../../../internal/vulkan_macros.hpp"
+
+module iaghi.vulkan;
+
+import auxid;
+import iaghi.definitions;
 
 namespace ghi
 {
+  using namespace au;
   auto VulkanBackend::is_vk_depth_format(VkFormat format) -> bool
   {
     return (format == VK_FORMAT_D16_UNORM || format == VK_FORMAT_D16_UNORM_S8_UINT ||
@@ -539,7 +556,7 @@ namespace ghi
     dev->get_swapchain().get_backbuffer_images(color_img, depth_img);
 
     const auto extent = dev->get_swapchain().get_extent();
-    const u32 format_size = get_format_byte_size(map_vk_to_format_enum(dev->get_swapchain().get_color_format()));
+    const u32 format_size = ghi::get_format_byte_size(map_vk_to_format_enum(dev->get_swapchain().get_color_format()));
     const u64 expected_size = static_cast<u64>(extent.width) * static_cast<u64>(extent.height) * format_size;
 
     if (out_data.size() < expected_size)

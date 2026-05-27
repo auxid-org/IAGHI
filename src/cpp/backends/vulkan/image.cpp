@@ -7,11 +7,30 @@
 // A copy of this license is included in the LICENSE file at the root of this project,
 // and is also available at <https://polyformproject.org/licenses/noncommercial/1.0.0>.
 
-#include <backends/vulkan/image.hpp>
-#include <backends/vulkan/device.hpp>
+module;
+
+#include <cstring>
+#include <span>
+#include <vector>
+#include <utility>
+
+#include <volk.h>
+#include <vk_mem_alloc.h>
+
+#include <auxid/macros.hpp>
+
+import auxid;
+
+#include "../../../internal/vulkan_macros.hpp"
+
+module iaghi.vulkan;
+
+import auxid;
+import iaghi.definitions;
 
 namespace ghi
 {
+  using namespace au;
   auto VulkanImage::create(VkDevice device, VmaAllocator allocator, VkFormat format, VkExtent3D extent,
                            VkImageUsageFlags usage, VkImageUsageFlags aspect_flags, u32 layer_count,
                            u32 mip_level_count) -> Result<VulkanImage>

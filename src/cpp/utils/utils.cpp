@@ -7,12 +7,14 @@
 // A copy of this license is included in the LICENSE file at the root of this project,
 // and is also available at <https://polyformproject.org/licenses/noncommercial/1.0.0>.
 
+module;
+
 #define STBIDEF static
 #define STB_IMAGE_IMPLEMENTATION
 
-#include <iaghi/utils.hpp>
+#include <cstring>
 
-#include <auxid/containers/vec.hpp>
+#include <auxid/macros.hpp>
 
 #include <glslang/Public/ShaderLang.h>
 #include <glslang/Public/ResourceLimits.h>
@@ -20,11 +22,17 @@
 
 #include <stb_image.h>
 
-#include <cmath>
 #include <algorithm>
+#include <cmath>
+
+import auxid;
+
+module iaghi.utils;
 
 namespace ghi::utils
 {
+  using namespace au;
+
   usize g_staging_buffer_size{64 * 1024};
   Buffer g_staging_buffer{NULL};
 
@@ -38,7 +46,7 @@ namespace ghi::utils
 
     if (g_staging_buffer != NULL)
     {
-      ghi::destroy_buffers(device, {g_staging_buffer});
+      ghi::destroy_buffers(device, span_from({g_staging_buffer}));
       g_staging_buffer = NULL;
     }
 
@@ -47,7 +55,7 @@ namespace ghi::utils
         .usage = EBufferUsage::TransferSrc,
         .cpu_visible = true,
     };
-    AU_TRY_DISCARD(ghi::create_buffers(device, {buffer_desc}, {&g_staging_buffer}));
+    AU_TRY_DISCARD(ghi::create_buffers(device, span_from({buffer_desc}), span_from({&g_staging_buffer})));
 
     return {};
   }
@@ -61,13 +69,13 @@ namespace ghi::utils
         .usage = EBufferUsage::TransferSrc,
         .cpu_visible = true,
     };
-    AU_TRY_DISCARD(ghi::create_buffers(device, {buffer_desc}, {&g_staging_buffer}));
+    AU_TRY_DISCARD(ghi::create_buffers(device, span_from({buffer_desc}), span_from({&g_staging_buffer})));
 
     ghi::SamplerDesc sampler_desc{
         .linear_filter = false,
         .repeat_uv = true,
     };
-    AU_TRY_DISCARD(ghi::create_samplers(device, {sampler_desc}, {&g_default_sampler}));
+    AU_TRY_DISCARD(ghi::create_samplers(device, span_from({sampler_desc}), span_from({&g_default_sampler})));
 
     { // Default Image
       const u32 width = 32;
@@ -110,10 +118,10 @@ namespace ghi::utils
 
   auto shutdown(Device device) -> void
   {
-    ghi::destroy_images(device, {g_default_image});
-    ghi::destroy_samplers(device, {g_default_sampler});
+    ghi::destroy_images(device, span_from({g_default_image}));
+    ghi::destroy_samplers(device, span_from({g_default_sampler}));
 
-    ghi::destroy_buffers(device, {g_staging_buffer});
+    ghi::destroy_buffers(device, span_from({g_staging_buffer}));
     g_staging_buffer = nullptr;
     g_staging_buffer_size = 0;
 
@@ -131,7 +139,7 @@ namespace ghi::utils
         .usage = usage,
         .cpu_visible = false,
     };
-    AU_TRY_DISCARD(ghi::create_buffers(device, {buffer_desc}, {&buffer}));
+    AU_TRY_DISCARD(ghi::create_buffers(device, span_from({buffer_desc}), span_from({&buffer})));
 
     if (!initial_data)
       return buffer;
@@ -182,9 +190,9 @@ namespace ghi::utils
         .array_layers = 1,         // [IATODO]
         .type = ETextureType::_2D, // [IATODO]
     };
-    AU_TRY_DISCARD(ghi::create_images(device, {desc}, {&image}));
+    AU_TRY_DISCARD(ghi::create_images(device, span_from({desc}), span_from({&image})));
 
-    AU_TRY_DISCARD(ghi::upload_image_data(device, {image}, {rgba_data}, generate_mipmaps));
+    AU_TRY_DISCARD(ghi::upload_image_data(device, span_from({image}), span_from({rgba_data}), generate_mipmaps));
 
     return image;
   }
@@ -221,7 +229,7 @@ namespace ghi::utils
 
     if (!shader.parse(resources, 100, false, messages))
     {
-      return fail("shader parsing failed:\n%s\n%s", shader.getInfoLog(), shader.getInfoDebugLog());
+      return fail("shader parsing failed:\n{}\n{}", shader.getInfoLog(), shader.getInfoDebugLog());
     }
 
     glslang::TProgram program;
@@ -229,7 +237,7 @@ namespace ghi::utils
 
     if (!program.link(messages))
     {
-      return fail("shader linking failed:\n%s\n%s", program.getInfoLog(), program.getInfoDebugLog());
+      return fail("shader linking failed:\n{}\n{}", program.getInfoLog(), program.getInfoDebugLog());
     }
 
     std::vector<uint32_t> spirv;

@@ -7,13 +7,28 @@
 // A copy of this license is included in the LICENSE file at the root of this project,
 // and is also available at <https://polyformproject.org/licenses/noncommercial/1.0.0>.
 
-#include <backends/vulkan/pipeline.hpp>
-#include <backends/vulkan/backend.hpp>
-#include <backends/vulkan/device.hpp>
-#include <backends/vulkan/buffer.hpp>
+module;
+
+#include <cassert>
+#include <span>
+#include <utility>
+
+#include <volk.h>
+
+#include <auxid/macros.hpp>
+
+import auxid;
+
+#include "../../../internal/vulkan_macros.hpp"
+
+module iaghi.vulkan;
+
+import auxid;
+import iaghi.definitions;
 
 namespace ghi
 {
+  using namespace au;
   auto map_vertex_bindings_vk(const VertexInputBinding *bindings, u32 count) -> Vec<VkVertexInputBindingDescription>
   {
     if (!bindings || count == 0)
@@ -482,7 +497,7 @@ namespace ghi
       const auto target_type = table->layout->binding_types.find(update.binding);
       if (!target_type)
       {
-        logger.error("UpdateDescriptorTables: Binding %d not found in layout", update.binding);
+        logger.error("UpdateDescriptorTables: Binding {} not found in layout", update.binding);
         continue;
       }
 

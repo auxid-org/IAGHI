@@ -1,42 +1,16 @@
 // IAGHI: IA Graphics Hardware Interface
-//
-// Copyright (C) 2026 I-A-S (ias@iasoft.dev)
-// Copyright (C) 2026 IASoft (PVT) LTD (contact@iasoft.dev)
-//
-// This source code is licensed under the PolyForm Noncommercial License 1.0.0.
-// A copy of this license is included in the LICENSE file at the root of this project,
-// and is also available at <https://polyformproject.org/licenses/noncommercial/1.0.0>.
+module;
 
-#pragma once
+#include <functional>
 
-#include <iaghi/definitions.hpp>
+export module iaghi;
 
-namespace ghi
+import auxid;
+export import iaghi.definitions;
+
+export namespace ghi
 {
-  /*
-   * @brief Returns whether the format is used as a depth or depth-stencil format.
-   * @param format Format to query.
-   * @return True if depth or depth-stencil.
-   */
-  auto is_depth_format(EFormat format) -> bool;
-  /*
-   * @brief Returns whether the format is block-compressed (BC).
-   * @param format Format to query.
-   * @return True if compressed.
-   */
-  auto is_compressed_format(EFormat format) -> bool;
-  /*
-   * @brief Returns the size in bytes of one uncompressed texel (non-compressed formats).
-   * @param format Format to query.
-   * @return Byte size per texel, or 0 if not applicable.
-   */
-  auto get_format_byte_size(EFormat format) -> u32;
-  /*
-   * @brief Returns the compressed block footprint (e.g. 4x4 for BC) for compressed formats.
-   * @param format Format to query.
-   * @return Block dimension in texels, or 0 if not compressed.
-   */
-  auto get_compressed_format_block_size(EFormat format) -> u32;
+  using namespace au;
 
   /*
    * @brief Creates a graphics device and swapchain (or offscreen context).

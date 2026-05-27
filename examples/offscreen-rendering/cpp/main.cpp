@@ -7,11 +7,11 @@
 // A copy of this license is included in the LICENSE file at the root of this project,
 // and is also available at <https://polyformproject.org/licenses/noncommercial/1.0.0>.
 
-#include <auxid/auxid.hpp>
-#include <auxid/containers/vec.hpp>
+#include <auxid/macros.hpp>
 
-#include <iaghi/iaghi.hpp>
-#include <iaghi/utils.hpp>
+import auxid;
+import iaghi;
+import iaghi.utils;
 
 #include <glm/glm.hpp>
 #include <fstream>
@@ -89,13 +89,13 @@ void main()
         .cull_mode = ECullMode::None,
 
         .binding_layouts = {},
-        .vertex_bindings = {vertex_input_binding},
-        .vertex_attributes = {vertex_input_attributes},
+        .vertex_bindings = span_from({vertex_input_binding}),
+        .vertex_attributes = Span<const VertexInputAttribute>(vertex_input_attributes),
         .push_constant_ranges = {},
     };
     AU_TRY_VAR(const pipeline, create_graphics_pipeline(device, pipeline_desc));
 
-    destroy_shaders(device, {vertex_shader, fragment_shader});
+    destroy_shaders(device, span_from({vertex_shader, fragment_shader}));
 
     au::Vec<Vertex> vertices = {
         {{0.0f, -0.5f}, {1.0f, 0.0f, 0.0f}},
@@ -126,7 +126,7 @@ void main()
     RenderingInfo rendering_info{
         .width = width,
         .height = height,
-        .color_attachments = {color_attachment},
+        .color_attachments = span_from({color_attachment}),
         .depth_attachment = nullptr,
     };
 
@@ -135,7 +135,7 @@ void main()
     cmd_set_viewport(cmd, 0, 0, (f32) width, (f32) height);
     cmd_set_scissor(cmd, 0, 0, width, height);
 
-    cmd_bind_vertex_buffers(cmd, 0, {vertex_buffer}, {0});
+    cmd_bind_vertex_buffers(cmd, 0, span_from({vertex_buffer}), span_from({u64{0}}));
 
     cmd_draw(cmd, 3, 1, 0, 0);
 
@@ -187,7 +187,7 @@ void main()
 
     utils::shutdown(device);
     destroy_pipeline(device, pipeline);
-    destroy_buffers(device, {vertex_buffer});
+    destroy_buffers(device, span_from({vertex_buffer}));
     destroy_device(device);
 
     logger.info("cleanly exited offscreen-rendering");
@@ -202,7 +202,7 @@ int main()
 
   if (const auto res = ghi::main(); !res)
   {
-    au::auxid::get_thread_logger().error("%s", res.error().c_str());
+    au::auxid::get_thread_logger().error("{}", res.error());
     return -1;
   }
 

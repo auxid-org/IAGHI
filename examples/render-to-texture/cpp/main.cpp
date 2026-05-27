@@ -7,11 +7,13 @@
 // A copy of this license is included in the LICENSE file at the root of this project,
 // and is also available at <https://polyformproject.org/licenses/noncommercial/1.0.0>.
 
-#include <auxid/auxid.hpp>
-#include <auxid/containers/vec.hpp>
+#include <cstring>
 
-#include <iaghi/iaghi.hpp>
-#include <iaghi/utils.hpp>
+#include <auxid/macros.hpp>
+
+import auxid;
+import iaghi;
+import iaghi.utils;
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
@@ -130,13 +132,13 @@ void main()
     SDL_Window *window{};
 
     if (!SDL_Init(SDL_INIT_VIDEO))
-      return fail("failed to initialize SDL '%s'", SDL_GetError());
+      return fail("failed to initialize SDL '{}'", SDL_GetError());
 
     window = SDL_CreateWindow(init_info.app_name, init_info.surface_width, init_info.surface_height,
                               SDL_WINDOW_RESIZABLE | SDL_WINDOW_VULKAN);
 
     if (!window)
-      return fail("failed to create SDL window '%s'", SDL_GetError());
+      return fail("failed to create SDL window '{}'", SDL_GetError());
 
     init_info.surface_creation_callback_user_data = window;
     AU_TRY_VAR(const device, create_device(init_info));
@@ -161,37 +163,34 @@ void main()
     };
 
     BindingLayout global_data_binding_layout;
-    AU_TRY_DISCARD(create_binding_layouts(device,
-                                          {
-                                              {
-                                                  BindingLayoutEntry{
-                                                      .binding = 0,
-                                                      .count = 1,
-                                                      .visibility = EShaderStage::Vertex,
-                                                      .type = EDescriptorType::UniformBuffer,
-                                                  },
-                                              },
-                                          },
-                                          {&global_data_binding_layout}));
+    AU_TRY_DISCARD(create_binding_layouts(
+        device,
+        span_from({span_from({BindingLayoutEntry{
+            .binding = 0,
+            .count = 1,
+            .visibility = EShaderStage::Vertex,
+            .type = EDescriptorType::UniformBuffer,
+        }})}),
+        span_from({&global_data_binding_layout})));
 
     GraphicsPipelineDesc offscreen_pipeline_desc{
         .vertex_shader = offscreen_vs,
         .fragment_shader = offscreen_fs,
 
         .depth_target_format = EFormat::D32Sfloat,
-        .color_target_formats = {EFormat::R8G8B8A8Unorm},
+        .color_target_formats = span_from({EFormat::R8G8B8A8Unorm}),
 
         .enable_depth_test = true,
         .cull_mode = ECullMode::Back,
 
-        .binding_layouts = {global_data_binding_layout},
-        .vertex_bindings = {vertex_input_binding},
-        .vertex_attributes = {vertex_input_attributes},
-        .push_constant_ranges =
-            {
-                PushConstantRange{0, sizeof(glm::mat4),
-                                  (EShaderStage) ((u32) EShaderStage::Vertex | (u32) EShaderStage::Fragment)},
-            },
+        .binding_layouts = span_from({global_data_binding_layout}),
+        .vertex_bindings = span_from({vertex_input_binding}),
+        .vertex_attributes = Span<const VertexInputAttribute>(vertex_input_attributes),
+        .push_constant_ranges = span_from({PushConstantRange{
+            0,
+            sizeof(glm::mat4),
+            static_cast<EShaderStage>(static_cast<u32>(EShaderStage::Vertex) | static_cast<u32>(EShaderStage::Fragment)),
+        }}),
     };
     AU_TRY_VAR(const offscreen_pipeline, create_graphics_pipeline(device, offscreen_pipeline_desc));
 
@@ -202,18 +201,15 @@ void main()
                utils::create_shader_from_glsl(device, POSTPROCESS_FRAGMENT_SHADER_SRC, EShaderStage::Fragment));
 
     BindingLayout postprocess_binding_layout;
-    AU_TRY_DISCARD(create_binding_layouts(device,
-                                          {
-                                              {
-                                                  BindingLayoutEntry{
-                                                      .binding = 0,
-                                                      .count = 1,
-                                                      .visibility = EShaderStage::Fragment,
-                                                      .type = EDescriptorType::CombinedImageSampler,
-                                                  },
-                                              },
-                                          },
-                                          {&postprocess_binding_layout}));
+    AU_TRY_DISCARD(create_binding_layouts(
+        device,
+        span_from({span_from({BindingLayoutEntry{
+            .binding = 0,
+            .count = 1,
+            .visibility = EShaderStage::Fragment,
+            .type = EDescriptorType::CombinedImageSampler,
+        }})}),
+        span_from({&postprocess_binding_layout})));
 
     EFormat swapchain_format = get_swapchain_format(device);
 
@@ -222,12 +218,12 @@ void main()
         .fragment_shader = postprocess_fs,
 
         .depth_target_format = EFormat::Undefined,
-        .color_target_formats = {swapchain_format},
+        .color_target_formats = span_from({swapchain_format}),
 
         .enable_depth_test = false,
         .cull_mode = ECullMode::None,
 
-        .binding_layouts = {postprocess_binding_layout},
+        .binding_layouts = span_from({postprocess_binding_layout}),
         .vertex_bindings = {},
         .vertex_attributes = {},
         .push_constant_ranges = {},
@@ -236,18 +232,18 @@ void main()
 
     // --- Resources ---
     Buffer ubo_global_data_buffer;
-    AU_TRY_DISCARD(create_buffers(device,
-                                  {
-                                      BufferDesc{
-                                          .size_bytes = sizeof(glm::mat4),
-                                          .usage = EBufferUsage::FrameBoundUniform,
-                                          .cpu_visible = true,
-                                      },
-                                  },
-                                  {&ubo_global_data_buffer}));
+    AU_TRY_DISCARD(create_buffers(
+        device,
+        span_from({BufferDesc{
+            .size_bytes = sizeof(glm::mat4),
+            .usage = EBufferUsage::FrameBoundUniform,
+            .cpu_visible = true,
+        }}),
+        span_from({&ubo_global_data_buffer})));
 
     DescriptorTable global_data_descriptor_table;
-    AU_TRY_DISCARD(create_descriptor_tables(device, true, global_data_binding_layout, {&global_data_descriptor_table}));
+    AU_TRY_DISCARD(
+        create_descriptor_tables(device, true, global_data_binding_layout, span_from({&global_data_descriptor_table})));
 
     DescriptorUpdate descriptor_updates[1] = {
         {
@@ -257,13 +253,13 @@ void main()
             .buffer = ubo_global_data_buffer,
         },
     };
-    update_descriptor_tables(device, descriptor_updates);
+    update_descriptor_tables(device, Span<const DescriptorUpdate>(descriptor_updates));
 
     DescriptorTable postprocess_descriptor_table;
-    AU_TRY_DISCARD(
-        create_descriptor_tables(device, false, postprocess_binding_layout, {&postprocess_descriptor_table}));
+    AU_TRY_DISCARD(create_descriptor_tables(device, false, postprocess_binding_layout,
+                                            span_from({&postprocess_descriptor_table})));
 
-    destroy_shaders(device, {offscreen_vs, offscreen_fs, postprocess_vs, postprocess_fs});
+    destroy_shaders(device, span_from({offscreen_vs, offscreen_fs, postprocess_vs, postprocess_fs}));
 
     au::Vec<Vertex> vertices = {
         {{-0.5f, -0.5f, -0.5f}, {0.0f, 0.0f, 0.0f}}, {{0.5f, -0.5f, -0.5f}, {1.0f, 0.0f, 0.0f}},
@@ -297,9 +293,9 @@ void main()
         return {};
 
       if (offscreen_color)
-        destroy_images(device, {offscreen_color});
+        destroy_images(device, span_from({offscreen_color}));
       if (offscreen_depth)
-        destroy_images(device, {offscreen_depth});
+        destroy_images(device, span_from({offscreen_depth}));
 
       ImageDesc color_desc{.width = width,
                            .height = height,
@@ -314,14 +310,14 @@ void main()
 
       Image *handles[2] = {&offscreen_color, &offscreen_depth};
       ImageDesc descs[2] = {color_desc, depth_desc};
-      AU_TRY_DISCARD(create_images(device, descs, handles));
+      AU_TRY_DISCARD(create_images(device, Span<const ImageDesc>(descs), Span<Image *const>(handles)));
 
       DescriptorUpdate update{.table = postprocess_descriptor_table,
                               .binding = 0,
                               .array_element = 0,
                               .image = offscreen_color,
                               .sampler = utils::get_default_sampler()};
-      update_descriptor_tables(device, {update});
+      update_descriptor_tables(device, span_from({update}));
 
       current_width = width;
       current_height = height;
@@ -376,7 +372,7 @@ void main()
       // Transition offscreen images to targets
       ImageBarrier to_target_barriers[] = {{offscreen_color, EResourceState::Undefined, EResourceState::ColorTarget},
                                            {offscreen_depth, EResourceState::Undefined, EResourceState::DepthTarget}};
-      cmd_pipeline_barrier(cmd, {}, to_target_barriers);
+      cmd_pipeline_barrier(cmd, {}, Span<const ImageBarrier>(to_target_barriers));
 
       cmd_begin_pipeline(cmd, offscreen_pipeline);
 
@@ -397,7 +393,7 @@ void main()
       RenderingInfo offscreen_rendering_info{
           .width = width,
           .height = height,
-          .color_attachments = {offscreen_color_attachment},
+          .color_attachments = span_from({offscreen_color_attachment}),
           .depth_attachment = &offscreen_depth_attachment,
       };
 
@@ -408,7 +404,7 @@ void main()
       cmd_set_viewport(cmd, 0, 0, (f32) width, (f32) height);
       cmd_set_scissor(cmd, 0, 0, width, height);
 
-      cmd_bind_vertex_buffers(cmd, 0, {vertex_buffer}, {0});
+      cmd_bind_vertex_buffers(cmd, 0, span_from({vertex_buffer}), span_from({u64{0}}));
       cmd_bind_index_buffer(cmd, index_buffer, 0, false);
 
       rotation += 0.01f;
@@ -426,7 +422,7 @@ void main()
 
       // Transition offscreen color to shader read
       ImageBarrier to_read_barriers[] = {{offscreen_color, EResourceState::ColorTarget, EResourceState::GeneralRead}};
-      cmd_pipeline_barrier(cmd, {}, to_read_barriers);
+      cmd_pipeline_barrier(cmd, {}, Span<const ImageBarrier>(to_read_barriers));
 
       cmd_begin_pipeline(cmd, postprocess_pipeline);
 
@@ -440,13 +436,13 @@ void main()
       RenderingInfo swapchain_rendering_info{
           .width = width,
           .height = height,
-          .color_attachments = {swapchain_color_attachment},
+          .color_attachments = span_from({swapchain_color_attachment}),
           .depth_attachment = nullptr,
       };
 
       cmd_begin_rendering(device, cmd, swapchain_rendering_info);
 
-      cmd_bind_descriptor_table(cmd, 0, postprocess_pipeline, postprocess_descriptor_table, {});
+      cmd_bind_descriptor_table(cmd, 0, postprocess_pipeline, postprocess_descriptor_table, Span<const u32>());
 
       cmd_set_viewport(cmd, 0, 0, (f32) width, (f32) height);
       cmd_set_scissor(cmd, 0, 0, width, height);
@@ -463,18 +459,18 @@ void main()
     wait_idle(device);
 
     if (offscreen_color)
-      destroy_images(device, {offscreen_color});
+      destroy_images(device, span_from({offscreen_color}));
     if (offscreen_depth)
-      destroy_images(device, {offscreen_depth});
+      destroy_images(device, span_from({offscreen_depth}));
 
     utils::shutdown(device);
 
-    destroy_binding_layouts(device, {global_data_binding_layout, postprocess_binding_layout});
+    destroy_binding_layouts(device, span_from({global_data_binding_layout, postprocess_binding_layout}));
 
     destroy_pipeline(device, offscreen_pipeline);
     destroy_pipeline(device, postprocess_pipeline);
 
-    destroy_buffers(device, {vertex_buffer, index_buffer, ubo_global_data_buffer});
+    destroy_buffers(device, span_from({vertex_buffer, index_buffer, ubo_global_data_buffer}));
 
     destroy_device(device);
 
@@ -493,7 +489,7 @@ int main()
 
   if (const auto res = ghi::main(); !res)
   {
-    au::auxid::get_thread_logger().error("%s", res.error().c_str());
+    au::auxid::get_thread_logger().error("{}", res.error());
     return -1;
   }
 

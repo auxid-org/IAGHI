@@ -7,11 +7,29 @@
 // A copy of this license is included in the LICENSE file at the root of this project,
 // and is also available at <https://polyformproject.org/licenses/noncommercial/1.0.0>.
 
-#include <backends/vulkan/buffer.hpp>
-#include <backends/vulkan/device.hpp>
+module;
+
+#include <cassert>
+#include <span>
+#include <utility>
+
+#include <volk.h>
+#include <vk_mem_alloc.h>
+
+#include <auxid/macros.hpp>
+
+import auxid;
+
+#include "../../../internal/vulkan_macros.hpp"
+
+module iaghi.vulkan;
+
+import auxid;
+import iaghi.definitions;
 
 namespace ghi
 {
+  using namespace au;
   auto VulkanBuffer::create(VulkanDevice &device, u64 size, VkBufferUsageFlags usage, bool is_dynamic,
                             bool is_frame_bound, bool host_visible, const char *debug_name) -> Result<VulkanBuffer>
   {

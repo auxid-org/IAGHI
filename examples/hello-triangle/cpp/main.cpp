@@ -7,11 +7,11 @@
 // A copy of this license is included in the LICENSE file at the root of this project,
 // and is also available at <https://polyformproject.org/licenses/noncommercial/1.0.0>.
 
-#include <auxid/auxid.hpp>
-#include <auxid/containers/vec.hpp>
+#include <auxid/macros.hpp>
 
-#include <iaghi/iaghi.hpp>
-#include <iaghi/utils.hpp>
+import auxid;
+import iaghi;
+import iaghi.utils;
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
@@ -72,13 +72,13 @@ void main()
     SDL_Window *window{};
 
     if (!SDL_Init(SDL_INIT_VIDEO))
-      return fail("failed to initialize SDL '%s'", SDL_GetError());
+      return fail("failed to initialize SDL '{}'", SDL_GetError());
 
     window = SDL_CreateWindow(init_info.app_name, init_info.surface_width, init_info.surface_height,
                               SDL_WINDOW_RESIZABLE | SDL_WINDOW_VULKAN);
 
     if (!window)
-      return fail("failed to create SDL window '%s'", SDL_GetError());
+      return fail("failed to create SDL window '{}'", SDL_GetError());
 
     init_info.surface_creation_callback_user_data = window;
     AU_TRY_VAR(const device, create_device(init_info));
@@ -107,13 +107,13 @@ void main()
         .cull_mode = ECullMode::None,
 
         .binding_layouts = {},
-        .vertex_bindings = {vertex_input_binding},
-        .vertex_attributes = {vertex_input_attributes},
+        .vertex_bindings = span_from({vertex_input_binding}),
+        .vertex_attributes = Span<const VertexInputAttribute>(vertex_input_attributes),
         .push_constant_ranges = {},
     };
     AU_TRY_VAR(const pipeline, create_graphics_pipeline(device, pipeline_desc));
 
-    destroy_shaders(device, {vertex_shader, fragment_shader});
+    destroy_shaders(device, span_from({vertex_shader, fragment_shader}));
 
     au::Vec<Vertex> vertices = {
         {{0.0f, -0.5f}, {1.0f, 0.0f, 0.0f}},
@@ -161,7 +161,7 @@ void main()
       RenderingInfo rendering_info{
           .width = width,
           .height = height,
-          .color_attachments = {color_attachment},
+          .color_attachments = span_from({color_attachment}),
           .depth_attachment = nullptr,
       };
 
@@ -170,7 +170,7 @@ void main()
       cmd_set_viewport(cmd, 0, 0, (f32) width, (f32) height);
       cmd_set_scissor(cmd, 0, 0, width, height);
 
-      cmd_bind_vertex_buffers(cmd, 0, {vertex_buffer}, {0});
+      cmd_bind_vertex_buffers(cmd, 0, span_from({vertex_buffer}), span_from({u64{0}}));
 
       cmd_draw(cmd, 3, 1, 0, 0);
 
@@ -187,7 +187,7 @@ void main()
 
     destroy_pipeline(device, pipeline);
 
-    destroy_buffers(device, {vertex_buffer});
+    destroy_buffers(device, span_from({vertex_buffer}));
 
     destroy_device(device);
 
@@ -206,7 +206,7 @@ int main()
 
   if (const auto res = ghi::main(); !res)
   {
-    au::auxid::get_thread_logger().error("%s", res.error().c_str());
+    au::auxid::get_thread_logger().error("{}", res.error());
     return -1;
   }
 
