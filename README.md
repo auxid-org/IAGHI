@@ -23,6 +23,28 @@
 
 Currently, IAGHI fully supports standard graphics rendering and compute.
 
+<div align="center">
+  <table>
+    <tr>
+      <td align="center">
+        <img src="example-1.png" alt="Rotating cube example" width="420"/>
+        <br/>
+        <sub>Hello triangle</sub>
+      </td>
+      <td align="center">
+        <img src="example-2.png" alt="Post-processing example" width="420"/>
+        <br/>
+        <sub>Simple rendering of a rotating cube</sub>
+      </td>
+      <td align="center">
+        <img src="example-3.png" alt="Post-processing example" width="420"/>
+        <br/>
+        <sub>Post-processing with render-to-texture</sub>
+      </td>
+    </tr>
+  </table>
+</div>
+
 ## **Features**
 - **Clean C++ API**: Utilizes modern C++ features, strong typing, and the Auxid `Result<T>` pattern for robust error handling.
 - **Simplified Resource Management**: Batch creation and destruction of Buffers, Images, and Samplers to minimize driver overhead.

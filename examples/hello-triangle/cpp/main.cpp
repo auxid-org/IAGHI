@@ -7,16 +7,18 @@
 // A copy of this license is included in the LICENSE file at the root of this project,
 // and is also available at <https://polyformproject.org/licenses/noncommercial/1.0.0>.
 
-#include <auxid/macros.hpp>
+#include <cstddef>
 
-import auxid;
-import iaghi;
-import iaghi.utils;
+#include <auxid/macros.hpp>
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
 
 #include <glm/glm.hpp>
+
+import auxid;
+import iaghi;
+import iaghi.utils;
 
 namespace ghi
 {

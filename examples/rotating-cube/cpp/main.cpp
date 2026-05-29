@@ -11,15 +11,15 @@
 
 #include <auxid/macros.hpp>
 
-import auxid;
-import iaghi;
-import iaghi.utils;
-
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
 
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
+
+import auxid;
+import iaghi;
+import iaghi.utils;
 
 namespace ghi
 {
