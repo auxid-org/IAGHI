@@ -1,4 +1,7 @@
-// IAGHI: IA Graphics Hardware Interface
+/**
+ * @file iaghi-utils.cppm
+ * @brief Optional IAGHI helpers (namespace ghi::utils): GLSL compile, staging uploads, image loading.
+ */
 export module iaghi.utils;
 
 import auxid;
@@ -7,20 +10,20 @@ export import iaghi;
 export namespace ghi::utils
 {
   using namespace au;
-  /*
+  /**
    * @brief Prepares the utils layer: initializes glslang, creates an internal staging buffer, a default sampler,
    *        and a small default checkerboard image used by get_default_image.
    * @param device Device that will use helper routines until shutdown.
    * @return Success or error if initialization fails.
    */
   auto initialize(Device device) -> Result<void>;
-  /*
+  /**
    * @brief Releases default image/sampler and the staging buffer, then finalizes glslang.
    * @param device Device previously passed to initialize.
    */
   auto shutdown(Device device) -> void;
 
-  /*
+  /**
    * @brief Creates a device-local buffer (not CPU-mappable) and optionally uploads initial bytes via the utils staging
    * buffer.
    * @param device Owning device (initialize must have created a large enough staging buffer, which may be grown here).
@@ -33,7 +36,7 @@ export namespace ghi::utils
   auto create_device_local_buffer(Device device, EBufferUsage usage, usize size, const void *initial_data,
                                   usize initial_data_size) -> Result<Buffer>;
 
-  /*
+  /**
    * @brief Loads an image via stb_image (decoded as RGBA8), then creates and uploads a 2D image (single mip level).
    * @param device Owning device.
    * @param filepath Path to the image file (formats supported by stb_image).
@@ -43,7 +46,7 @@ export namespace ghi::utils
    */
   auto create_image_from_file(Device device, const char *filepath, EFormat format = EFormat::R8G8B8A8Srgb,
                               bool generate_mipmaps = true) -> Result<Image>;
-  /*
+  /**
    * @brief Creates a 2D image from raw RGBA8 row-major pixels and uploads it (single mip level; no mip generation).
    * @param device Owning device.
    * @param width Image width in pixels.
@@ -56,18 +59,18 @@ export namespace ghi::utils
   auto create_image_from_rgba(Device device, u32 width, u32 height, const u8 *rgba_data,
                               EFormat format = EFormat::R8G8B8A8Srgb, bool generate_mipmaps = true) -> Result<Image>;
 
-  /*
+  /**
    * @brief Returns the default 32×32 checkerboard image created in initialize (violet / white tiles).
    * @return Cached default image handle (null if initialize was not called successfully).
    */
   auto get_default_image() -> Image;
-  /*
+  /**
    * @brief Returns the default sampler from initialize (nearest filtering, repeat UV).
    * @return Cached default sampler handle.
    */
   auto get_default_sampler() -> Sampler;
 
-  /*
+  /**
    * @brief Compiles GLSL source to SPIR-V and creates a shader module for the given stage.
    * @param device Owning device.
    * @param glsl Null-terminated GLSL source for the requested stage.

@@ -33,3 +33,5 @@ add_subdirectory(src)
 if(IAGHI_BUILD_EXAMPLES)
     add_subdirectory(examples)
 endif ()
+
+include(cmake/docs.cmake)

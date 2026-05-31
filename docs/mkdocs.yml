@@ -1,0 +1,41 @@
+site_name: IAGHI
+site_description: IA Graphics Hardware Interface — modern C++23 Vulkan abstraction
+docs_dir: docs
+use_directory_urls: true
+
+theme:
+  name: material
+  features:
+    - navigation.tabs
+    - content.code.copy
+
+plugins:
+  - search
+  - mkdoxy:
+      projects:
+        iaghi:
+          src-dirs: ../src/modules
+          full-doc: true
+          doxy-cfg-file: ../Doxyfile
+          doxy-cfg:
+            FILE_PATTERNS: "*.cppm"
+            RECURSIVE: NO
+            EXTRACT_ALL: NO
+            INTERNAL_DOCS: NO
+            BUILTIN_STL_SUPPORT: YES
+            MARKDOWN_SUPPORT: YES
+            EXCLUDE: ../src/modules/iaghi-vulkan.cppm
+
+nav:
+  - Home: index.md
+  - API Reference:
+      - Overview: iaghi/links.md
+      - Main Module: iaghi/iaghi_8cppm.md
+      - Definitions: iaghi/iaghi-definitions_8cppm.md
+      - ghi Namespace: iaghi/namespaceghi.md
+      - Utils: iaghi/iaghi-utils_8cppm.md
+      - ghi::utils: iaghi/namespaceghi_1_1utils.md
+      - Namespaces: iaghi/namespaces.md
+      - Classes: iaghi/classes.md
+      - Namespace Functions: iaghi/namespace_member_functions.md
+      - Files: iaghi/files.md

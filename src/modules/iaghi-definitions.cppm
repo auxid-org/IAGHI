@@ -1,5 +1,7 @@
-// IAGHI: IA Graphics Hardware Interface
-//
+/**
+ * @file iaghi-definitions.cppm
+ * @brief Shared IAGHI types, enums, and descriptors (namespace ghi).
+ */
 module;
 
 #include <initializer_list>
@@ -12,6 +14,12 @@ export namespace ghi
 {
   using namespace au;
 
+  /**
+   * @brief Builds a read-only Auxid span from a braced initializer list.
+   * @tparam T Element type.
+   * @param items Values to view (lifetime must cover use of the returned span).
+   * @return Span over the initializer list storage.
+   */
   template<typename T>
   [[nodiscard]] inline constexpr auto span_from(std::initializer_list<T> items) noexcept -> Span<const T>
   {
@@ -22,6 +30,7 @@ export namespace ghi
   // Types
   // -----------------------------------------------------------------------------
 
+  /** @cond INTERNAL */
   struct Device_T;
   struct Buffer_T;
   struct Image_T;
@@ -31,21 +40,32 @@ export namespace ghi
   struct BindingLayout_T;
   struct DescriptorTable_T;
   struct CommandBuffer_T;
+  /** @endcond */
 
+  /** @brief Opaque handle to a graphics device and swapchain (or offscreen context). */
   using Device = Device_T *;
+  /** @brief Opaque handle to a GPU buffer. */
   using Buffer = Buffer_T *;
+  /** @brief Opaque handle to a GPU image (texture). */
   using Image = Image_T *;
+  /** @brief Opaque handle to a sampler state object. */
   using Sampler = Sampler_T *;
+  /** @brief Opaque handle to a SPIR-V shader module. */
   using Shader = Shader_T *;
+  /** @brief Opaque handle to a graphics or compute pipeline. */
   using Pipeline = Pipeline_T *;
+  /** @brief Opaque handle to a descriptor binding layout. */
   using BindingLayout = BindingLayout_T *;
+  /** @brief Opaque handle to a descriptor table (set instance). */
   using DescriptorTable = DescriptorTable_T *;
+  /** @brief Opaque handle to a command buffer for one frame of recording. */
   using CommandBuffer = CommandBuffer_T *;
 
   // -----------------------------------------------------------------------------
   // Enums
   // -----------------------------------------------------------------------------
 
+  /** @brief Image usage flags (sampled, storage, render target, transfer). */
   enum class EImageUsage
   {
     Sampled = 0x1,
@@ -56,6 +76,7 @@ export namespace ghi
     TransferDst = 0x20,
   };
 
+  /** @brief Texel and block-compressed surface formats. */
   enum class EFormat
   {
     Undefined = 0,
@@ -87,6 +108,7 @@ export namespace ghi
     Bc5SnormBlock,
   };
 
+  /** @brief Image dimensionality (2D, 3D, cube, array). */
   enum class ETextureType
   {
     _2D,
@@ -95,6 +117,7 @@ export namespace ghi
     _2DArray,
   };
 
+  /** @brief Shader pipeline stage mask. */
   enum class EShaderStage
   {
     Vertex = 0x1,
@@ -102,6 +125,7 @@ export namespace ghi
     Compute = 0x4
   };
 
+  /** @brief Buffer usage flags (vertex, index, uniform, storage, transfer, indirect). */
   enum class EBufferUsage
   {
     Vertex = 0x1,
@@ -122,6 +146,7 @@ export namespace ghi
     Indirect = 0x400,
   };
 
+  /** @brief Simplified resource state for pipeline barriers (replaces Vulkan access/layout flags). */
   enum class EResourceState
   {
     Undefined = 0,
@@ -132,6 +157,7 @@ export namespace ghi
     Present,
   };
 
+  /** @brief Descriptor binding type for layout entries and updates. */
   enum class EDescriptorType
   {
     UniformBuffer,
@@ -145,12 +171,14 @@ export namespace ghi
     CombinedImageSampler,
   };
 
+  /** @brief Vertex input rate (per-vertex or per-instance). */
   enum class EInputRate
   {
     Vertex = 0,
     Instance = 1
   };
 
+  /** @brief Polygon rasterization mode. */
   enum class EPolygonMode
   {
     Fill,
@@ -158,6 +186,7 @@ export namespace ghi
     Point,
   };
 
+  /** @brief Face culling mode for triangles. */
   enum class ECullMode
   {
     None,
@@ -165,6 +194,7 @@ export namespace ghi
     Front,
   };
 
+  /** @brief Fragment color blending preset. */
   enum class EBlendMode
   {
     Opaque,
@@ -175,6 +205,7 @@ export namespace ghi
     Modulate
   };
 
+  /** @brief Primitive topology for assembly. */
   enum class EPrimitiveType
   {
     PointList,
@@ -208,7 +239,7 @@ export namespace ghi
   // Callbacks
   // -----------------------------------------------------------------------------
 
-  /*
+  /**
    * @brief Creates a native surface for presentation; used when rendering to a window.
    * @param instance_handle Backend-specific instance handle passed by the implementation.
    * @param user_data Opaque pointer supplied via InitInfo::surface_creation_callback_user_data.
@@ -220,7 +251,7 @@ export namespace ghi
   // Structs
   // -----------------------------------------------------------------------------
 
-  /*
+  /**
    * @brief Initialization information for the device.
    * @param app_name The name of the application.
    * @param validation_enabled Whether validation is enabled.
@@ -243,7 +274,7 @@ export namespace ghi
     u32 max_storage_images{1000};
   };
 
-  /*
+  /**
    * @brief Parameters for creating a buffer resource.
    * @param size_bytes Size of the buffer in bytes.
    * @param usage Intended usage (vertex, index, uniform, storage, transfer, etc.).
@@ -258,7 +289,7 @@ export namespace ghi
     const char *debug_name;
   };
 
-  /*
+  /**
    * @brief Parameters for creating an image (texture) resource.
    * @param width Image width in texels.
    * @param height Image height in texels.
@@ -282,7 +313,7 @@ export namespace ghi
     const char *debug_name;
   };
 
-  /*
+  /**
    * @brief Parameters for creating a sampler state object.
    * @param linear_filter Non-zero for linear filtering; zero for nearest.
    * @param repeat_uv Non-zero to repeat UVs; zero for clamp-to-edge.
@@ -295,7 +326,7 @@ export namespace ghi
     const char *debug_name;
   };
 
-  /*
+  /**
    * @brief One binding slot in a descriptor binding layout.
    * @param binding Shader binding index.
    * @param count Number of descriptors at this binding (array size).
@@ -311,7 +342,7 @@ export namespace ghi
     bool is_bindless{false};
   };
 
-  /*
+  /**
    * @brief Describes a single descriptor table update (bind resources to a table slot).
    * @param table Descriptor table to update.
    * @param binding Binding index within the layout.
@@ -336,7 +367,7 @@ export namespace ghi
     Sampler sampler;
   };
 
-  /*
+  /**
    * @brief Vertex input binding: stride and rate for a vertex buffer slot.
    * @param binding Vertex buffer binding index matching shader inputs.
    * @param stride Byte stride between consecutive vertex elements.
@@ -349,7 +380,7 @@ export namespace ghi
     EInputRate input_rate;
   };
 
-  /*
+  /**
    * @brief Vertex attribute description for the graphics pipeline.
    * @param location Shader attribute location.
    * @param binding Vertex buffer binding index supplying this attribute.
@@ -364,7 +395,7 @@ export namespace ghi
     u32 offset;
   };
 
-  /*
+  /**
    * @brief Push constant range visible to selected shader stages.
    * @param offset Byte offset into the push constant block.
    * @param size Size in bytes of this range.
@@ -377,7 +408,7 @@ export namespace ghi
     EShaderStage stages;
   };
 
-  /*
+  /**
    * @brief Full description of a graphics pipeline state object.
    * @param vertex_shader Vertex stage SPIR-V module handle.
    * @param fragment_shader Fragment stage SPIR-V module handle.
@@ -413,7 +444,7 @@ export namespace ghi
     Span<const PushConstantRange> push_constant_ranges;
   };
 
-  /*
+  /**
    * @brief Description of a compute pipeline state object.
    * @param compute_shader Compute stage SPIR-V module handle.
    * @param binding_layouts Descriptor set layouts used by the pipeline.
@@ -426,7 +457,7 @@ export namespace ghi
     Span<const PushConstantRange> push_constant_ranges;
   };
 
-  /*
+  /**
    * @brief Color attachment configuration for a render pass slice or clear/load/store ops.
    * @param texture Color attachment image.
    * @param resolve_target Multisample resolve destination; unused if not resolving.
@@ -443,7 +474,7 @@ export namespace ghi
     u8 store_op_store; // TRUE = STORE, FALSE = DONT_CARE
   };
 
-  /*
+  /**
    * @brief Depth attachment configuration for a render pass slice.
    * @param texture Depth (or depth-stencil) attachment image.
    * @param clear_depth Depth clear value when clearing.
@@ -458,7 +489,7 @@ export namespace ghi
     u8 store_op_store;
   };
 
-  /*
+  /**
    * @brief Information for beginning a dynamic rendering pass.
    * @param width Width of the render area.
    * @param height Height of the render area.
@@ -473,7 +504,7 @@ export namespace ghi
     const DepthAttachment *depth_attachment;
   };
 
-  /*
+  /**
    * @brief Image layout / access transition for pipeline barriers.
    * @param image Image whose state is transitioning.
    * @param old_state Resource state before the barrier.
@@ -490,7 +521,7 @@ export namespace ghi
     u32 layer_count{~0u};
   };
 
-  /*
+  /**
    * @brief Buffer layout / access transition for pipeline barriers.
    * @param buffer Buffer whose state is transitioning.
    * @param old_state Resource state before the barrier.
@@ -505,12 +536,20 @@ export namespace ghi
     u64 size{~0ull};
   };
 
+  /**
+   * @brief Returns true if the format is a depth or depth-stencil format.
+   * @param format Format to test.
+   */
   [[nodiscard]] inline auto is_depth_format(EFormat format) -> bool
   {
     return (format == EFormat::D16Unorm || format == EFormat::D16UnormS8Uint || format == EFormat::D24UnormS8Uint ||
             format == EFormat::D32Sfloat || format == EFormat::D32SfloatS8Uint);
   }
 
+  /**
+   * @brief Returns true if the format is a block-compressed (BC) format.
+   * @param format Format to test.
+   */
   [[nodiscard]] inline auto is_compressed_format(EFormat format) -> bool
   {
     switch (format)
@@ -531,6 +570,10 @@ export namespace ghi
     }
   }
 
+  /**
+   * @brief Returns bytes per uncompressed texel (0 for compressed or undefined formats).
+   * @param format Format to query.
+   */
   [[nodiscard]] inline auto get_format_byte_size(EFormat format) -> u32
   {
     switch (format)
@@ -580,6 +623,10 @@ export namespace ghi
     }
   }
 
+  /**
+   * @brief Returns compressed block size in bytes (8 or 16 for BC formats; 0 if not compressed).
+   * @param format Format to query.
+   */
   [[nodiscard]] inline auto get_compressed_format_block_size(EFormat format) -> u32
   {
     if (!is_compressed_format(format))

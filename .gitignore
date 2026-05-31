@@ -6,3 +6,7 @@ out/
 sandbox/res/
 
 compile_commands.json
+
+docs/site/
+docs/site/assets/.doxy/
+doxygen-out/

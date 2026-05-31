@@ -1,0 +1,31 @@
+# IAGHI — Doxygen configuration (XML for mkdoxy; INPUT overridden at mkdocs build time)
+
+PROJECT_NAME           = IAGHI
+PROJECT_BRIEF          = "IA Graphics Hardware Interface"
+PROJECT_NUMBER         =
+
+OUTPUT_DIRECTORY       = doxygen-out
+CREATE_SUBDIRS         = NO
+
+INPUT                  = src/modules
+EXCLUDE                = src/modules/iaghi-vulkan.cppm
+EXCLUDE_PATTERNS       = */iaghi-vulkan.cppm
+FILE_PATTERNS          = *.cppm \
+                         *.cpp
+RECURSIVE              = NO
+
+EXTRACT_ALL            = NO
+EXTRACT_PRIVATE        = NO
+EXTRACT_STATIC         = NO
+INTERNAL_DOCS          = NO
+
+GENERATE_HTML          = NO
+GENERATE_XML           = YES
+GENERATE_LATEX         = NO
+
+MARKDOWN_SUPPORT       = YES
+BUILTIN_STL_SUPPORT    = YES
+
+QUIET                  = YES
+WARN_IF_UNDOCUMENTED   = YES
+WARN_IF_DOC_ERROR      = YES
