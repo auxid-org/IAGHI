@@ -357,7 +357,8 @@ namespace ghi
       vkDestroySurfaceKHR(m_instance, m_surface, nullptr);
     vkDestroyDevice(m_handle, nullptr);
 
-    vkDestroyDebugUtilsMessengerEXT(m_instance, m_debug_messenger, nullptr);
+    if (m_debug_messenger != VK_NULL_HANDLE)
+      vkDestroyDebugUtilsMessengerEXT(m_instance, m_debug_messenger, nullptr);
     vkDestroyInstance(m_instance, nullptr);
   }
 
