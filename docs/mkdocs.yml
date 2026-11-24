@@ -1,5 +1,5 @@
 site_name: IAGHI
-site_description: IA Graphics Hardware Interface — modern C++23 Vulkan abstraction
+site_description: IA Graphics Hardware Interface — a C++20 library over Vulkan
 docs_dir: docs
 use_directory_urls: true
 
