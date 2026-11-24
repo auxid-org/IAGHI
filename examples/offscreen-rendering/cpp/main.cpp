@@ -90,7 +90,7 @@ void main()
         .cull_mode = ECullMode::None,
 
         .binding_layouts = {},
-        .vertex_bindings = span_from({vertex_input_binding}),
+        .vertex_bindings = Span<const VertexInputBinding>(&vertex_input_binding, 1),
         .vertex_attributes = Span<const VertexInputAttribute>(vertex_input_attributes),
         .push_constant_ranges = {},
     };
@@ -127,7 +127,7 @@ void main()
     RenderingInfo rendering_info{
         .width = width,
         .height = height,
-        .color_attachments = span_from({color_attachment}),
+        .color_attachments = Span<const ColorAttachment>(&color_attachment, 1),
         .depth_attachment = nullptr,
     };
 

@@ -122,6 +122,13 @@ void main()
         }})}),
         span_from({&global_data_binding_layout})));
 
+    const PushConstantRange push_constant_range{
+        .offset = 0,
+        .size = sizeof(glm::mat4),
+        .stages =
+            static_cast<EShaderStage>(static_cast<u32>(EShaderStage::Vertex) | static_cast<u32>(EShaderStage::Fragment)),
+    };
+
     GraphicsPipelineDesc pipeline_desc{
         .vertex_shader = vertex_shader,
         .fragment_shader = fragment_shader,
@@ -129,14 +136,10 @@ void main()
         .enable_depth_test = true,
         .cull_mode = ECullMode::Back,
 
-        .binding_layouts = span_from({global_data_binding_layout}),
-        .vertex_bindings = span_from({vertex_input_binding}),
+        .binding_layouts = Span<const BindingLayout>(&global_data_binding_layout, 1),
+        .vertex_bindings = Span<const VertexInputBinding>(&vertex_input_binding, 1),
         .vertex_attributes = Span<const VertexInputAttribute>(vertex_input_attributes),
-        .push_constant_ranges = span_from({PushConstantRange{
-            0,
-            sizeof(glm::mat4),
-            static_cast<EShaderStage>(static_cast<u32>(EShaderStage::Vertex) | static_cast<u32>(EShaderStage::Fragment)),
-        }}),
+        .push_constant_ranges = Span<const PushConstantRange>(&push_constant_range, 1),
     };
     AU_TRY_VAR(const pipeline, create_graphics_pipeline(device, pipeline_desc));
 
@@ -247,7 +250,7 @@ void main()
       RenderingInfo rendering_info{
           .width = width,
           .height = height,
-          .color_attachments = span_from({color_attachment}),
+          .color_attachments = Span<const ColorAttachment>(&color_attachment, 1),
           .depth_attachment = &depth_attachment,
       };
 
