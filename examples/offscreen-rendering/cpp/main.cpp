@@ -203,7 +203,7 @@ int main()
 
   if (const auto res = ghi::main(); !res)
   {
-    au::auxid::get_thread_logger().error("{}", res.error());
+    au::auxid::get_thread_logger().error("{}", res.error().describe());
     return -1;
   }
 
