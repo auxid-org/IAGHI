@@ -3,9 +3,9 @@
 // Copyright (C) 2026 I-A-S (ias@iasoft.dev)
 // Copyright (C) 2026 IASoft (PVT) LTD (contact@iasoft.dev)
 //
-// This source code is licensed under the PolyForm Noncommercial License 1.0.0.
+// This source code is licensed under the Apache License, Version 2.0.
 // A copy of this license is included in the LICENSE file at the root of this project,
-// and is also available at <https://polyformproject.org/licenses/noncommercial/1.0.0>.
+// and is also available at <https://www.apache.org/licenses/LICENSE-2.0>.
 
 #include <cstddef>
 
@@ -109,7 +109,7 @@ void main()
         .cull_mode = ECullMode::None,
 
         .binding_layouts = {},
-        .vertex_bindings = span_from({vertex_input_binding}),
+        .vertex_bindings = Span<const VertexInputBinding>(&vertex_input_binding, 1),
         .vertex_attributes = Span<const VertexInputAttribute>(vertex_input_attributes),
         .push_constant_ranges = {},
     };
@@ -163,7 +163,7 @@ void main()
       RenderingInfo rendering_info{
           .width = width,
           .height = height,
-          .color_attachments = span_from({color_attachment}),
+          .color_attachments = Span<const ColorAttachment>(&color_attachment, 1),
           .depth_attachment = nullptr,
       };
 
@@ -208,7 +208,7 @@ int main()
 
   if (const auto res = ghi::main(); !res)
   {
-    au::auxid::get_thread_logger().error("{}", res.error());
+    au::auxid::get_thread_logger().error("{}", res.error().describe());
     return -1;
   }
 

@@ -3,7 +3,7 @@ include(FetchContent)
 FetchContent_Declare(
         volk
         GIT_REPOSITORY https://github.com/zeux/volk.git
-        GIT_TAG        master
+        GIT_TAG        vulkan-sdk-1.4.363.0
         SYSTEM
         EXCLUDE_FROM_ALL
 )
@@ -11,7 +11,7 @@ FetchContent_Declare(
 FetchContent_Declare(
         VulkanMemoryAllocator
         GIT_REPOSITORY https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator.git
-        GIT_TAG        master
+        GIT_TAG        v3.5.0
         SYSTEM
         EXCLUDE_FROM_ALL
 )
@@ -22,7 +22,7 @@ if(IAGHI_BUILD_UTILS)
     FetchContent_Declare(
             STB_CMake
             GIT_REPOSITORY https://github.com/I-A-S/stb-cmake
-            GIT_TAG        main
+            GIT_TAG        52c3ff4d11294d8ca944474c9381f7af972a8c03
             OVERRIDE_FIND_PACKAGE
     )
 
@@ -65,21 +65,21 @@ if(IAGHI_BUILD_SANDBOX OR IAGHI_BUILD_EXAMPLES)
     FetchContent_Declare(
             DearImGui_CMake
             GIT_REPOSITORY https://github.com/I-A-S/imgui-cmake
-            GIT_TAG        main
+            GIT_TAG        6cc029fb9a0d89424759fe60b680413b1f35bcd4
             OVERRIDE_FIND_PACKAGE
     )
 
     FetchContent_Declare(
             SDL
             GIT_REPOSITORY https://github.com/libsdl-org/SDL
-            GIT_TAG        main
+            GIT_TAG        release-3.4.20
             OVERRIDE_FIND_PACKAGE
     )
 
     FetchContent_Declare(
             glm
             GIT_REPOSITORY https://github.com/g-truc/glm
-            GIT_TAG        master
+            GIT_TAG        1.0.3
             OVERRIDE_FIND_PACKAGE
     )
 

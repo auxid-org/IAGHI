@@ -3,9 +3,9 @@
 // Copyright (C) 2026 I-A-S (ias@iasoft.dev)
 // Copyright (C) 2026 IASoft (PVT) LTD (contact@iasoft.dev)
 //
-// This source code is licensed under the PolyForm Noncommercial License 1.0.0.
+// This source code is licensed under the Apache License, Version 2.0.
 // A copy of this license is included in the LICENSE file at the root of this project,
-// and is also available at <https://polyformproject.org/licenses/noncommercial/1.0.0>.
+// and is also available at <https://www.apache.org/licenses/LICENSE-2.0>.
 
 #include <cstring>
 
@@ -173,24 +173,29 @@ void main()
         }})}),
         span_from({&global_data_binding_layout})));
 
+    const PushConstantRange push_constant_range{
+        .offset = 0,
+        .size = sizeof(glm::mat4),
+        .stages =
+            static_cast<EShaderStage>(static_cast<u32>(EShaderStage::Vertex) | static_cast<u32>(EShaderStage::Fragment)),
+    };
+
+    const EFormat offscreen_format = EFormat::R8G8B8A8Unorm;
+
     GraphicsPipelineDesc offscreen_pipeline_desc{
         .vertex_shader = offscreen_vs,
         .fragment_shader = offscreen_fs,
 
         .depth_target_format = EFormat::D32Sfloat,
-        .color_target_formats = span_from({EFormat::R8G8B8A8Unorm}),
+        .color_target_formats = Span<const EFormat>(&offscreen_format, 1),
 
         .enable_depth_test = true,
         .cull_mode = ECullMode::Back,
 
-        .binding_layouts = span_from({global_data_binding_layout}),
-        .vertex_bindings = span_from({vertex_input_binding}),
+        .binding_layouts = Span<const BindingLayout>(&global_data_binding_layout, 1),
+        .vertex_bindings = Span<const VertexInputBinding>(&vertex_input_binding, 1),
         .vertex_attributes = Span<const VertexInputAttribute>(vertex_input_attributes),
-        .push_constant_ranges = span_from({PushConstantRange{
-            0,
-            sizeof(glm::mat4),
-            static_cast<EShaderStage>(static_cast<u32>(EShaderStage::Vertex) | static_cast<u32>(EShaderStage::Fragment)),
-        }}),
+        .push_constant_ranges = Span<const PushConstantRange>(&push_constant_range, 1),
     };
     AU_TRY_VAR(const offscreen_pipeline, create_graphics_pipeline(device, offscreen_pipeline_desc));
 
@@ -218,12 +223,12 @@ void main()
         .fragment_shader = postprocess_fs,
 
         .depth_target_format = EFormat::Undefined,
-        .color_target_formats = span_from({swapchain_format}),
+        .color_target_formats = Span<const EFormat>(&swapchain_format, 1),
 
         .enable_depth_test = false,
         .cull_mode = ECullMode::None,
 
-        .binding_layouts = span_from({postprocess_binding_layout}),
+        .binding_layouts = Span<const BindingLayout>(&postprocess_binding_layout, 1),
         .vertex_bindings = {},
         .vertex_attributes = {},
         .push_constant_ranges = {},
@@ -393,7 +398,7 @@ void main()
       RenderingInfo offscreen_rendering_info{
           .width = width,
           .height = height,
-          .color_attachments = span_from({offscreen_color_attachment}),
+          .color_attachments = Span<const ColorAttachment>(&offscreen_color_attachment, 1),
           .depth_attachment = &offscreen_depth_attachment,
       };
 
@@ -436,7 +441,7 @@ void main()
       RenderingInfo swapchain_rendering_info{
           .width = width,
           .height = height,
-          .color_attachments = span_from({swapchain_color_attachment}),
+          .color_attachments = Span<const ColorAttachment>(&swapchain_color_attachment, 1),
           .depth_attachment = nullptr,
       };
 
@@ -489,7 +494,7 @@ int main()
 
   if (const auto res = ghi::main(); !res)
   {
-    au::auxid::get_thread_logger().error("{}", res.error());
+    au::auxid::get_thread_logger().error("{}", res.error().describe());
     return -1;
   }
 

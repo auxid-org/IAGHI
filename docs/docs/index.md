@@ -1,12 +1,12 @@
 # IAGHI
 
-**IA Graphics Hardware Interface** — a modern, lightweight C++23 graphics abstraction over Vulkan.
+**IA Graphics Hardware Interface** — a C++20 graphics and compute library over Vulkan 1.3.
 
 IAGHI reduces Vulkan boilerplate while keeping explicit control: opaque handles, dynamic rendering, simplified resource states, and Auxid `Result<T>` error handling.
 
 ## Requirements
 
-- **C++23** compiler (MSVC, Clang, or GCC)
+- **C++20** compiler with module support (MSVC or Clang)
 - **Vulkan SDK** and development libraries
 - **CMake** 3.28+
 - **LibAuxid** (submodule) for `import auxid`
@@ -21,18 +21,7 @@ import iaghi;
 import iaghi.utils; // optional: GLSL compile, staging, default textures
 ```
 
-```cpp
-ghi::InitInfo init_info = {};
-init_info.app_name = "My App";
-init_info.validation_enabled = true;
-init_info.surface_width = 1920;
-init_info.surface_height = 1080;
-
-auto device = ghi::create_device(init_info).value();
-ghi::CommandBuffer cmd = ghi::begin_frame(device);
-// ... record commands ...
-ghi::end_frame(device);
-```
+See the [README](https://github.com/IASoft-PVT-LTD/IAGHI#quick-start) for a complete program.
 
 ## Features
 
@@ -66,4 +55,4 @@ Generated from Doxygen comments in the public modules. Start here:
 
 ## License
 
-Copyright © 2026 IASoft (PVT) LTD. Licensed under the [PolyForm Noncommercial License 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0).
+Copyright © 2026 IASoft (PVT) LTD. Licensed under the [Apache License, Version 2.0](https://www.apache.org/licenses/LICENSE-2.0).

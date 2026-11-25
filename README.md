@@ -1,185 +1,220 @@
 <div align="center">
   <img src="logo.png" alt="IAGHI Logo" width="240" style="border-radius: 1.15rem;"/>
   <br/>
-  <br/>
 
-  <img src="https://img.shields.io/badge/standard-C%2B%2B23-darkred.svg" alt="C++ Standard"/>
-  <img src="https://img.shields.io/badge/compiler-MSVC_|_Clang_|_GCC-darkgreen.svg" alt="Compiler"/>
+  <img src="https://img.shields.io/badge/license-Apache_2.0-darkblue.svg" alt="License"/>
+  <img src="https://img.shields.io/badge/standard-C%2B%2B20-darkred.svg" alt="C++ Standard"/>
+  <img src="https://img.shields.io/badge/compiler-MSVC | Clang-darkgreen.svg" alt="Compiler"/>
+  <img src="https://img.shields.io/badge/platforms-Linux | Windows-darkslateblue.svg" alt="Platforms"/>
 
   <p style="padding-top: 0.2rem;">
     <b>IAGHI: IA Graphics Hardware Interface</b>
   </p>
 </div>
 
-> [!NOTE]
-> IAGHI has been migrated to a module-only API.
->
-> If you're a current license holder, you should have received an email from IASoft detailing the changes, alongside a full migration guide, a repository link for header-only API security updates and a rationale for this decision.
->
-> If you have (or previously held) a license to this library but didn't recieve the email, please raise a support ticket through IASoft Client Dashboard!
-
-## **Overview**
-**IAGHI** is a modern, lightweight, and explicit C++ graphics abstraction layer built over Vulkan. It is designed to significantly reduce the boilerplate required to render modern 3D graphics while maintaining the performance characteristics and explicit control of low-level APIs.
-
-Currently, IAGHI fully supports standard graphics rendering and compute.
+IAGHI is a C++20 graphics and compute library over Vulkan 1.3. It keeps the explicit parts of Vulkan, such as pipelines, descriptor tables, command buffers and barriers, and takes care of device setup, memory allocation, the swapchain and per-frame synchronization. The API is free functions on opaque handles in the `ghi` namespace, from `import iaghi;`.
 
 <div align="center">
   <table>
     <tr>
       <td align="center">
-        <img src="example-1.png" alt="Rotating cube example" width="420"/>
+        <img src="example-1.png" alt="A triangle" width="420"/>
         <br/>
-        <sub>Hello triangle</sub>
+        <sub>hello-triangle</sub>
       </td>
       <td align="center">
-        <img src="example-2.png" alt="Post-processing example" width="420"/>
+        <img src="example-2.png" alt="A rotating cube" width="420"/>
         <br/>
-        <sub>Simple rendering of a rotating cube</sub>
+        <sub>rotating-cube</sub>
       </td>
       <td align="center">
-        <img src="example-3.png" alt="Post-processing example" width="420"/>
+        <img src="example-3.png" alt="A post-processed scene" width="420"/>
         <br/>
-        <sub>Post-processing with render-to-texture</sub>
+        <sub>render-to-texture</sub>
       </td>
     </tr>
   </table>
 </div>
 
-## **Features**
-- **Clean C++ API**: Utilizes modern C++ features, strong typing, and the Auxid `Result<T>` pattern for robust error handling.
-- **Simplified Resource Management**: Batch creation and destruction of Buffers, Images, and Samplers to minimize driver overhead.
-- **Streamlined Synchronization**: Replaces Vulkan's verbose memory barriers, access flags, and pipeline stages with a simplified `EResourceState` approach, while still allowing precise subresource control.
-- **Dynamic Descriptor Tables**: Easy-to-use binding layouts and descriptor updates for uniforms, storage buffers, and sampled images, with configurable descriptor pool sizes.
-- **Modern Rendering**: Supports SPIR-V shaders directly.
-- **Off-screen Rendering**: Full support for headless rendering into off-screen buffers without requiring a window surface.
-- **Render to Texture**: Render targets allow rendering to any texture for shadow mapping, post-processing, and more.
-- **Robust Device Selection**: Automatically prioritizes discrete hardware but seamlessly falls back to integrated or virtual GPUs when necessary.
-- **Texture & Mipmap Helpers**: Helper functions for automatic mipmap generation (with automatic nearest-neighbor filtering fallback) and handling block-compressed texture formats.
+## Quick start
 
-## **Architecture & Philosophy**
+You need CMake 3.28 or newer, Clang or MSVC, the Vulkan headers, and a GPU with Vulkan 1.3.
 
-IAGHI provides an opaque handle-based architecture (e.g., `Device`, `Buffer`, `Pipeline`, `CommandBuffer`). It strips away the hundreds of lines of setup code usually required for Vulkan, allowing you to focus on the actual rendering logic.
+```cmake
+cmake_minimum_required(VERSION 3.28)
+project(my_app CXX)
 
-There are no implicit render passes; the API is designed around modern dynamic rendering paradigms, utilizing `cmd_begin_rendering()` to render seamlessly to swapchains or off-screen textures.
+include(FetchContent)
 
-## **Examples**
-IAGHI includes several examples to help you get started:
-- **Hello Triangle** (`examples/hello-triangle`): A basic example demonstrating device initialization, resource creation, and simple on-screen rendering.
-- **Rotating Cube** (`examples/rotating-cube`): Demonstrates 3D rendering with uniform buffers, push constants, and depth testing.
-- **Off-screen Rendering** (`examples/offscreen-rendering`): Shows how to perform headless rendering into an off-screen buffer without requiring a window surface.
-- **Hello Compute** (`examples/hello-compute`): Shows how to use the compute pipeline to process data in a headless compute shader without drawing.
-- **Render to Texture** (`examples/render-to-texture`): Demonstrates rendering to an off-screen texture and using it in a subsequent rendering pass.
+FetchContent_Declare(
+  IAGHI
+  GIT_REPOSITORY https://github.com/IASoft-PVT-LTD/IAGHI.git
+  GIT_TAG        main  # pin a commit
+)
+FetchContent_MakeAvailable(IAGHI)
 
-## **Quick Look**
+auxid_setup_project()
 
-IAGHI is consumed as C++23 modules (no public headers). Link against the `IAGHI` target and import the API:
+add_executable(my_app main.cpp)
+set_target_properties(my_app PROPERTIES CXX_SCAN_FOR_MODULES ON)
+target_link_libraries(my_app PRIVATE IAGHI)
+```
+
+`main.cpp`, which fills a buffer on the GPU without opening a window:
 
 ```cpp
-#include <auxid/macros.hpp> // AU_TRY_* macros
+#include <auxid/macros.hpp>
 
+#include <utility>
+
+import auxid;
 import iaghi;
-import iaghi.utils; // optional helpers (shaders, staging uploads, default textures)
-```
+import iaghi.utils; // optional: GLSL shaders, uploads, default textures
 
-Here is a conceptual overview of how to interact with the API:
+using namespace au;
 
-### 1. Device Initialization
-   
-```cpp
-ghi::InitInfo init_info = {};
-init_info.app_name = "My IAGHI App";
-init_info.validation_enabled = true;
-init_info.surface_width = 1920;
-init_info.surface_height = 1080;
-// ... populate window surface callbacks ...
+const char *SHADER = R"(
+#version 460
+layout(local_size_x = 64) in;
+layout(binding = 0) buffer Output { uint data[]; } result;
+void main() { result.data[gl_GlobalInvocationID.x] = gl_GlobalInvocationID.x * 2; }
+)";
 
-auto device = ghi::create_device(init_info).value();
-```
-
-### 2. Resource Creation
-
-```cpp
-// Create a buffer
-ghi::Buffer vertex_buffer;
-ghi::BufferDesc vbo_desc = {
-    .size_bytes = sizeof(vertices),
-    .usage = ghi::EBufferUsage::Vertex,
-    .cpu_visible = true,
-    .debug_name = "Main VBO"
-};
-ghi::create_buffers(device, {vbo_desc}, {vertex_buffer});
-
-// Upload data
-void* mapped = ghi::map_buffer(device, vertex_buffer);
-memcpy(mapped, vertices, sizeof(vertices));
-ghi::unmap_buffer(device, vertex_buffer);
-```
-
-### 3. The Render Loop
-
-```cpp
-while (!window_should_close)
+auto run() -> Result<u32>
 {
-    // Acquires the swapchain image and begins recording
-    ghi::CommandBuffer cmd = ghi::begin_frame(device);
+  AU_TRY_VAR(device, ghi::create_device({.app_name = "my_app", .surface_width = 1, .surface_height = 1}));
+  AU_TRY_DISCARD(ghi::utils::initialize(device));
 
-    ghi::cmd_begin_pipeline(cmd, main_pass_pipeline);
-    
-    ghi::ColorAttachment color_attachment{
-        .texture = nullptr, // nullptr means render to swapchain
-        .clear_color = {0.1f, 0.1f, 0.1f, 1.0f},
-        .load_op_clear = true,
-        .store_op_store = true,
-    };
-    
-    ghi::RenderingInfo rendering_info{
-        .width = 1920,
-        .height = 1080,
-        .color_attachments = {color_attachment},
-        .depth_attachment = nullptr,
-    };
-    
-    ghi::cmd_begin_rendering(device, cmd, rendering_info);
+  ghi::Buffer buffer{};
+  const ghi::BufferDesc buffer_desc{
+      .size_bytes = 64 * sizeof(u32),
+      .usage = ghi::EBufferUsage::StaticStorage,
+      .cpu_visible = true,
+  };
+  AU_TRY_DISCARD(ghi::create_buffers(device, ghi::span_from({buffer_desc}), ghi::span_from({&buffer})));
 
-    ghi::cmd_set_viewport(cmd, 0, 0, 1920.0f, 1080.0f);
-    ghi::cmd_set_scissor(cmd, 0, 0, 1920, 1080);
-    
-    ghi::cmd_bind_descriptor_table(cmd, 0, main_pass_pipeline, global_descriptor_table, {});
-    ghi::cmd_bind_frame_bound_descriptor_table(cmd, 1, main_pass_pipeline, per_frame_descriptor_table);
+  ghi::BindingLayout layout{};
+  const ghi::BindingLayoutEntry entries[] = {{
+      .binding = 0,
+      .count = 1,
+      .visibility = ghi::EShaderStage::Compute,
+      .type = ghi::EDescriptorType::StorageBuffer,
+  }};
+  AU_TRY_DISCARD(ghi::create_binding_layouts(
+      device, ghi::span_from({Span<const ghi::BindingLayoutEntry>(entries)}), ghi::span_from({&layout})));
 
-    ghi::cmd_push_constants(cmd, main_pass_pipeline, 0, sizeof(pc), &pc);
-    
-    ghi::cmd_bind_vertex_buffers(cmd, 0, {vertex_buffer}, {0});
-    ghi::cmd_bind_index_buffer(cmd, index_buffer, 0, true);
+  ghi::DescriptorTable table{};
+  AU_TRY_DISCARD(ghi::create_descriptor_tables(device, false, layout, ghi::span_from({&table})));
+  ghi::update_descriptor_tables(device, ghi::span_from({ghi::DescriptorUpdate{
+                                            .table = table,
+                                            .binding = 0,
+                                            .buffer = buffer,
+                                        }}));
 
-    ghi::cmd_draw_indexed(cmd, index_count, 1, 0, 0, 0);
-    
-    ghi::cmd_end_rendering(cmd);
-    ghi::cmd_end_pipeline(cmd, main_pass_pipeline);
+  AU_TRY_VAR(shader, ghi::utils::create_shader_from_glsl(device, SHADER, ghi::EShaderStage::Compute));
+  const ghi::ComputePipelineDesc pipeline_desc{
+      .compute_shader = shader,
+      .binding_layouts = Span<const ghi::BindingLayout>(&layout, 1),
+  };
+  AU_TRY_VAR(pipeline, ghi::create_compute_pipeline(device, pipeline_desc));
 
-    // Submits the command buffer and presents to the screen
-    ghi::end_frame(device);
+  const auto cmd = ghi::begin_frame(device);
+  ghi::cmd_begin_pipeline(cmd, pipeline);
+  ghi::cmd_bind_descriptor_table(cmd, 0, pipeline, table, {});
+  ghi::cmd_dispatch(cmd, 1, 1, 1);
+  ghi::cmd_end_pipeline(cmd, pipeline);
+  ghi::end_frame(device);
+  ghi::wait_idle(device);
+
+  const u32 last = static_cast<const u32 *>(ghi::map_buffer(device, buffer))[63];
+  ghi::unmap_buffer(device, buffer);
+
+  ghi::utils::shutdown(device);
+  ghi::destroy_pipeline(device, pipeline);
+  ghi::destroy_shaders(device, ghi::span_from({shader}));
+  ghi::destroy_binding_layouts(device, ghi::span_from({layout}));
+  ghi::destroy_buffers(device, ghi::span_from({buffer}));
+  ghi::destroy_device(device);
+  return last;
 }
 
-ghi::wait_idle(device);
+auto main() -> int
+{
+  auxid::MainThreadGuard guard;
+  Logger &log = auxid::get_thread_logger();
+
+  auto last = run();
+  if (last.is_err())
+  {
+    log.error("{}", last.unwrap_err().describe());
+    return 1;
+  }
+  log.info("last element: {}", last.unwrap()); // 126
+  return 0;
+}
 ```
 
-## **Documentation**
+To draw to a window, set `surface_creation_callback` to a function that returns a `VkSurfaceKHR`. Any windowing library with Vulkan support works, and the examples use SDL3. Without the callback, IAGHI renders off-screen and `copy_backbuffer_to_cpu` reads the image back.
 
-Find the documentation at [https://docs.iasoft.dev/iaghi](https://docs.iasoft.dev/iaghi)
+`span_from({...})` is for arguments, because the list it points to only lives until the end of the statement. If you keep a span in a description struct, as `pipeline_desc` does above, point it at a variable.
 
-## **Roadmap**
-The graphics core is complete! The next major milestones for IAGHI are:
+IAGHI and everything linked into it use Auxid's compile flags: no exceptions and no RTTI. They must also share one C++ standard. The default is C++20, so set `CMAKE_CXX_STANDARD` before `FetchContent_MakeAvailable` if you want a newer one. `auxid_setup_project()` turns CMake's module scanning off, which is why the target turns it back on.
 
-**Core**
-- [ ] **WebGPU Backend**: Implement WebGPU backend for IAGHI.
+## What's in it
 
-**Tooling**
-- [ ] **Pipeline Baker**: A tool to generate pipeline layouts and descriptor sets from JSON.
+- Buffers, images and samplers, created and destroyed in batches. Images can generate their mipmaps, and block-compressed formats are supported.
+- Binding layouts and descriptor tables. Frame-bound buffers and tables hold one copy per frame in flight.
+- Graphics and compute pipelines from SPIR-V. `iaghi.utils` also compiles GLSL.
+- Dynamic rendering to the swapchain or to your own images, with no render pass objects.
+- Barriers written as a change from one `EResourceState` to another.
+- Device selection that prefers a discrete GPU, then an integrated one, then a virtual one.
 
-## **Contributing**
-Issues and feature requests are very welcome! However, contributions to the core code are not currently being accepted.
+| Module | Contents |
+| --- | --- |
+| [`iaghi`](src/modules/iaghi.cppm) | The API |
+| [`iaghi.definitions`](src/modules/iaghi-definitions.cppm) | Handles, enums and descriptions. Exported by `iaghi` |
+| [`iaghi.utils`](src/modules/iaghi-utils.cppm) | GLSL to SPIR-V, image files, staging uploads, default image and sampler. Turn it off with `-DIAGHI_BUILD_UTILS=OFF` |
 
-## **License**
+The API reference is at [docs.iasoft.dev/iaghi](https://docs.iasoft.dev/iaghi).
 
-Copyright © 2026 IASoft (PVT) LTD. Licensed under the [PolyForm Noncommercial License 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0).
+## Examples
+
+| Example | Shows |
+| --- | --- |
+| [hello-triangle](examples/hello-triangle/cpp/main.cpp) | Device setup and a first draw |
+| [rotating-cube](examples/rotating-cube/cpp/main.cpp) | Uniforms, push constants, depth testing |
+| [render-to-texture](examples/render-to-texture/cpp/main.cpp) | Two passes with post-processing |
+| [offscreen-rendering](examples/offscreen-rendering/cpp/main.cpp) | Rendering to an image file without a window |
+| [hello-compute](examples/hello-compute/cpp/main.cpp) | A compute shader without a window |
+
+## Building
+
+```bash
+git clone --recursive https://github.com/IASoft-PVT-LTD/IAGHI.git
+cd IAGHI
+cmake --preset IAGHI-x64-linux
+cmake --build --preset IAGHI-x64-linux --config Release
+```
+
+The examples use SDL3, which needs the [usual X11 and Wayland packages](https://wiki.libsdl.org/SDL3/README-linux#build-dependencies) on Linux. Wayland surfaces aren't supported yet, so on a Wayland desktop run them through XWayland with `SDL_VIDEODRIVER=x11`.
+
+[CI](.github/workflows/ci.yaml) runs on every push and pull request to `main`. It builds the library and the examples with Clang on Linux x64 and MSVC on Windows x64, both at C++20 and C++23. It has no GPU, so it doesn't run them. [CMakePresets.json](CMakePresets.json) has presets for more targets that CI doesn't cover.
+
+## Roadmap
+
+- A WebGPU backend
+- A tool that generates pipeline layouts and descriptor sets from JSON
+
+## Contributing
+
+Issues and feature requests are welcome. Contributions to the core code aren't being accepted at the moment.
+
+## Who wrote what
+
+[AI-Human-Map.md](AI-Human-Map.md) records which parts of IAGHI were written by people and which by AI, with the model named for each part. Run `python3 tools/authorship_map.py` when you change the code. CI checks it.
+
+## License
+
+Copyright © 2026 IASoft (PVT) LTD. Licensed under the [Apache License, Version 2.0](LICENSE).
+
+IAGHI downloads its dependencies at configure time, each under its own license: [volk](https://github.com/zeux/volk), [Vulkan Memory Allocator](https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator), [glslang](https://github.com/KhronosGroup/glslang), [SPIRV-Tools](https://github.com/KhronosGroup/SPIRV-Tools), [SPIRV-Headers](https://github.com/KhronosGroup/SPIRV-Headers) and [stb](https://github.com/nothings/stb), plus [SDL](https://github.com/libsdl-org/SDL), [GLM](https://github.com/g-truc/glm) and [Dear ImGui](https://github.com/ocornut/imgui) for the examples.
