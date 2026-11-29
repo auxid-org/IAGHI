@@ -110,7 +110,6 @@ namespace ghi
   {
     if (m_handle)
     {
-      wgpuBufferDestroy(m_handle);
       wgpuBufferRelease(m_handle);
       m_handle = nullptr;
     }

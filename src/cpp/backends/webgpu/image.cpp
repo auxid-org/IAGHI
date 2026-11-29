@@ -104,7 +104,6 @@ namespace ghi
     }
     if (m_handle)
     {
-      wgpuTextureDestroy(m_handle);
       wgpuTextureRelease(m_handle);
       m_handle = nullptr;
     }
