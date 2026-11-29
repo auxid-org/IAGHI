@@ -8,24 +8,24 @@ This file records which parts of IAGHI were written by people and which by AI, a
 
 | | Human | Claude Opus 5.5 | Gemini 4 Neon | All AI |
 | --- | --- | --- | --- | --- |
-| Whole repository, 10,580 lines | **62.6%** | 4.2% | 33.2% | **37.4%** |
+| Whole repository, 10,880 lines | **61.2%** | 4.0% | 34.8% | **38.8%** |
 | Library only, 7,890 lines | **61.3%** | 0.0% | 38.7% | **38.7%** |
-| AI commits | | 8 | 7 | 15 |
+| AI commits | | 8 | 9 | 17 |
 
 The first commit marked as AI is from 2026-11-24. Percentages are rounded and may not add up to exactly 100.
 
-These numbers follow moved and copied lines back to their source. Without that, AI is 41.2% of the repository instead of 37.4%.
+These numbers follow moved and copied lines back to their source. Without that, AI is 42.8% of the repository instead of 38.8%.
 
 ## By area
 
 | Area | Lines | Human | Claude Opus 5.5 | Gemini 4 Neon | Files with no AI code commits |
 | --- | --- | --- | --- | --- | --- |
 | Library | 7,890 | 4,833 (61.3%) | 1 (0.0%) | 3,056 (38.7%) | 5 of 22 |
-| Examples | 1,426 | 1,098 (77.0%) | 32 (2.2%) | 296 (20.8%) | 0 of 7 |
-| Build files and presets | 481 | 363 (75.5%) | 6 (1.2%) | 112 (23.3%) | 7 of 12 |
+| Examples | 1,675 | 1,133 (67.6%) | 32 (1.9%) | 510 (30.4%) | 0 of 9 |
+| Build files and presets | 510 | 363 (71.2%) | 6 (1.2%) | 141 (27.6%) | 7 of 13 |
 | CI, tools and config | 516 | 229 (44.4%) | 273 (52.9%) | 14 (2.7%) | 6 of 9 |
-| README and docs | 267 | 101 (37.8%) | 134 (50.2%) | 32 (12.0%) | 1 of 4 |
-| **Total** | 10,580 | 6,624 (62.6%) | 446 (4.2%) | 3,510 (33.2%) | 19 of 54 |
+| README and docs | 289 | 101 (34.9%) | 128 (44.3%) | 60 (20.8%) | 1 of 4 |
+| **Total** | 10,880 | 6,659 (61.2%) | 440 (4.0%) | 3,781 (34.8%) | 19 of 57 |
 
 ## Files with AI-written lines
 
@@ -62,6 +62,8 @@ Each count is the number of lines that survive today. The few human lines in fil
 | [examples/offscreen-rendering/cpp/main.cpp](examples/offscreen-rendering/cpp/main.cpp) | 156 | 153 (98%) | 3 | 0 |
 | [examples/render-to-texture/cpp/main.cpp](examples/render-to-texture/cpp/main.cpp) | 383 | 368 (96%) | 15 | 0 |
 | [examples/rotating-cube/cpp/main.cpp](examples/rotating-cube/cpp/main.cpp) | 235 | 225 (96%) | 10 | 0 |
+| [examples/webgpu-hello-compute/cpp/main.cpp](examples/webgpu-hello-compute/cpp/main.cpp) | 188 | 35 (19%) | 0 | 153 |
+| [examples/webgpu-hello-compute/index.html](examples/webgpu-hello-compute/index.html) | 61 | 0 (0%) | 0 | 61 |
 | [examples/webgpu-rotating-cube/cpp/main.cpp](examples/webgpu-rotating-cube/cpp/main.cpp) | 280 | 31 (11%) | 0 | 249 |
 | [examples/webgpu-rotating-cube/index.html](examples/webgpu-rotating-cube/index.html) | 47 | 0 (0%) | 0 | 47 |
 
@@ -71,7 +73,8 @@ Each count is the number of lines that survive today. The few human lines in fil
 | --- | --- | --- | --- | --- |
 | [CMakeLists.txt](CMakeLists.txt) | 49 | 27 (55%) | 0 | 22 |
 | [cmake/find_deps.cmake](cmake/find_deps.cmake) | 83 | 67 (81%) | 6 | 10 |
-| [examples/CMakeLists.txt](examples/CMakeLists.txt) | 9 | 5 (56%) | 0 | 4 |
+| [examples/CMakeLists.txt](examples/CMakeLists.txt) | 10 | 5 (50%) | 0 | 5 |
+| [examples/webgpu-hello-compute/CMakeLists.txt](examples/webgpu-hello-compute/CMakeLists.txt) | 28 | 0 (0%) | 0 | 28 |
 | [examples/webgpu-rotating-cube/CMakeLists.txt](examples/webgpu-rotating-cube/CMakeLists.txt) | 27 | 0 (0%) | 0 | 27 |
 | [src/CMakeLists.txt](src/CMakeLists.txt) | 91 | 42 (46%) | 0 | 49 |
 
@@ -87,8 +90,8 @@ Each count is the number of lines that survive today. The few human lines in fil
 
 | File | Lines | Human | Claude Opus 5.5 | Gemini 4 Neon |
 | --- | --- | --- | --- | --- |
-| [README.md](README.md) | 183 | 27 (15%) | 131 | 25 |
-| [docs/docs/index.md](docs/docs/index.md) | 43 | 34 (79%) | 2 | 7 |
+| [README.md](README.md) | 204 | 27 (13%) | 125 | 52 |
+| [docs/docs/index.md](docs/docs/index.md) | 44 | 34 (77%) | 2 | 8 |
 | [docs/mkdocs.yml](docs/mkdocs.yml) | 38 | 37 (97%) | 1 | 0 |
 
 ## Files with no AI code commits
@@ -106,6 +109,8 @@ Commits that only change this file are left out.
 
 | Commit | Date | Model | Author | Subject |
 | --- | --- | --- | --- | --- |
+| `7428cc4` | 2026-11-29 | Gemini 4 Neon | I-A-S | [DOCS]: Document WebGPU Backend And Compute Example In README |
+| `2db05bd` | 2026-11-29 | Gemini 4 Neon | I-A-S | [EXAMPLE]: Add WebGPU Hello Compute Example |
 | `a2d4064` | 2026-11-29 | Gemini 4 Neon | I-A-S | [FIX]: Match LibAuxid Emscripten Compile Flags For C++20 Module Compatibility |
 | `9bc1604` | 2026-11-29 | Gemini 4 Neon | I-A-S | [CI]: Add Emscripten WebGPU Build And Update Docs |
 | `f8d0d9a` | 2026-11-29 | Gemini 4 Neon | I-A-S | [FIX]: Release WebGPU Buffers And Images Without Immediate Destroy |
