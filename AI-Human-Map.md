@@ -8,9 +8,9 @@ This file records which parts of IAGHI were written by people and which by AI, a
 
 | | Human | Claude Opus 5.5 | Gemini 4 Neon | All AI |
 | --- | --- | --- | --- | --- |
-| Whole repository, 10,578 lines | **62.6%** | 4.2% | 33.2% | **37.4%** |
+| Whole repository, 10,580 lines | **62.6%** | 4.2% | 33.2% | **37.4%** |
 | Library only, 7,890 lines | **61.3%** | 0.0% | 38.7% | **38.7%** |
-| AI commits | | 8 | 6 | 14 |
+| AI commits | | 8 | 7 | 15 |
 
 The first commit marked as AI is from 2026-11-24. Percentages are rounded and may not add up to exactly 100.
 
@@ -22,10 +22,10 @@ These numbers follow moved and copied lines back to their source. Without that, 
 | --- | --- | --- | --- | --- | --- |
 | Library | 7,890 | 4,833 (61.3%) | 1 (0.0%) | 3,056 (38.7%) | 5 of 22 |
 | Examples | 1,426 | 1,098 (77.0%) | 32 (2.2%) | 296 (20.8%) | 0 of 7 |
-| Build files and presets | 479 | 363 (75.8%) | 6 (1.3%) | 110 (23.0%) | 7 of 12 |
+| Build files and presets | 481 | 363 (75.5%) | 6 (1.2%) | 112 (23.3%) | 7 of 12 |
 | CI, tools and config | 516 | 229 (44.4%) | 273 (52.9%) | 14 (2.7%) | 6 of 9 |
 | README and docs | 267 | 101 (37.8%) | 134 (50.2%) | 32 (12.0%) | 1 of 4 |
-| **Total** | 10,578 | 6,624 (62.6%) | 446 (4.2%) | 3,508 (33.2%) | 19 of 54 |
+| **Total** | 10,580 | 6,624 (62.6%) | 446 (4.2%) | 3,510 (33.2%) | 19 of 54 |
 
 ## Files with AI-written lines
 
@@ -73,7 +73,7 @@ Each count is the number of lines that survive today. The few human lines in fil
 | [cmake/find_deps.cmake](cmake/find_deps.cmake) | 83 | 67 (81%) | 6 | 10 |
 | [examples/CMakeLists.txt](examples/CMakeLists.txt) | 9 | 5 (56%) | 0 | 4 |
 | [examples/webgpu-rotating-cube/CMakeLists.txt](examples/webgpu-rotating-cube/CMakeLists.txt) | 27 | 0 (0%) | 0 | 27 |
-| [src/CMakeLists.txt](src/CMakeLists.txt) | 89 | 42 (47%) | 0 | 47 |
+| [src/CMakeLists.txt](src/CMakeLists.txt) | 91 | 42 (46%) | 0 | 49 |
 
 ### CI, tools and config
 
@@ -106,6 +106,7 @@ Commits that only change this file are left out.
 
 | Commit | Date | Model | Author | Subject |
 | --- | --- | --- | --- | --- |
+| `a2d4064` | 2026-11-29 | Gemini 4 Neon | I-A-S | [FIX]: Match LibAuxid Emscripten Compile Flags For C++20 Module Compatibility |
 | `9bc1604` | 2026-11-29 | Gemini 4 Neon | I-A-S | [CI]: Add Emscripten WebGPU Build And Update Docs |
 | `f8d0d9a` | 2026-11-29 | Gemini 4 Neon | I-A-S | [FIX]: Release WebGPU Buffers And Images Without Immediate Destroy |
 | `abec539` | 2026-11-29 | Gemini 4 Neon | I-A-S | [EXAMPLE]: Add WebGPU Rotating Cube Browser Example |
