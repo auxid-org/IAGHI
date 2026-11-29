@@ -4,15 +4,15 @@
 
   <img src="https://img.shields.io/badge/license-Apache_2.0-darkblue.svg" alt="License"/>
   <img src="https://img.shields.io/badge/standard-C%2B%2B20-darkred.svg" alt="C++ Standard"/>
-  <img src="https://img.shields.io/badge/compiler-MSVC | Clang-darkgreen.svg" alt="Compiler"/>
-  <img src="https://img.shields.io/badge/platforms-Linux | Windows-darkslateblue.svg" alt="Platforms"/>
+  <img src="https://img.shields.io/badge/compiler-MSVC | Clang | Emscripten-darkgreen.svg" alt="Compiler"/>
+  <img src="https://img.shields.io/badge/platforms-Linux | Windows | WebAssembly-darkslateblue.svg" alt="Platforms"/>
 
   <p style="padding-top: 0.2rem;">
     <b>IAGHI: IA Graphics Hardware Interface</b>
   </p>
 </div>
 
-IAGHI is a C++20 graphics and compute library over Vulkan 1.3. It keeps the explicit parts of Vulkan, such as pipelines, descriptor tables, command buffers and barriers, and takes care of device setup, memory allocation, the swapchain and per-frame synchronization. The API is free functions on opaque handles in the `ghi` namespace, from `import iaghi;`.
+IAGHI is a C++20 graphics and compute library over Vulkan 1.3 and WebGPU (WebAssembly via Emscripten `emdawnwebgpu`). It keeps the explicit parts of modern graphics APIs, such as pipelines, descriptor tables, command buffers and barriers, and takes care of device setup, memory allocation, the swapchain and per-frame synchronization. The API is free functions on opaque handles in the `ghi` namespace, from `import iaghi;`.
 
 <div align="center">
   <table>
@@ -164,8 +164,9 @@ IAGHI and everything linked into it use Auxid's compile flags: no exceptions and
 
 - Buffers, images and samplers, created and destroyed in batches. Images can generate their mipmaps, and block-compressed formats are supported.
 - Binding layouts and descriptor tables. Frame-bound buffers and tables hold one copy per frame in flight.
-- Graphics and compute pipelines from SPIR-V. `iaghi.utils` also compiles GLSL.
+- Graphics and compute pipelines from SPIR-V (Vulkan) or WGSL (WebGPU via `create_shader_from_wgsl`). `iaghi.utils` also compiles GLSL on Vulkan.
 - Dynamic rendering to the swapchain or to your own images, with no render pass objects.
+- Synchronous (`create_device`) and callback-based asynchronous (`create_device_async`) initialization for browser WebGPU apps without Asyncify overhead.
 - Barriers written as a change from one `EResourceState` to another.
 - Device selection that prefers a discrete GPU, then an integrated one, then a virtual one.
 
@@ -173,7 +174,7 @@ IAGHI and everything linked into it use Auxid's compile flags: no exceptions and
 | --- | --- |
 | [`iaghi`](src/modules/iaghi.cppm) | The API |
 | [`iaghi.definitions`](src/modules/iaghi-definitions.cppm) | Handles, enums and descriptions. Exported by `iaghi` |
-| [`iaghi.utils`](src/modules/iaghi-utils.cppm) | GLSL to SPIR-V, image files, staging uploads, default image and sampler. Turn it off with `-DIAGHI_BUILD_UTILS=OFF` |
+| [`iaghi.utils`](src/modules/iaghi-utils.cppm) | GLSL to SPIR-V (optional via `-DIAGHI_BUILD_UTILS_GLSL=ON/OFF`), image files, staging uploads, default image and sampler. Turn it off with `-DIAGHI_BUILD_UTILS=OFF` |
 
 The API reference is at [docs.iasoft.dev/iaghi](https://docs.iasoft.dev/iaghi).
 
@@ -181,13 +182,16 @@ The API reference is at [docs.iasoft.dev/iaghi](https://docs.iasoft.dev/iaghi).
 
 | Example | Shows |
 | --- | --- |
-| [hello-triangle](examples/hello-triangle/cpp/main.cpp) | Device setup and a first draw |
-| [rotating-cube](examples/rotating-cube/cpp/main.cpp) | Uniforms, push constants, depth testing |
-| [render-to-texture](examples/render-to-texture/cpp/main.cpp) | Two passes with post-processing |
-| [offscreen-rendering](examples/offscreen-rendering/cpp/main.cpp) | Rendering to an image file without a window |
-| [hello-compute](examples/hello-compute/cpp/main.cpp) | A compute shader without a window |
+| [hello-triangle](examples/hello-triangle/cpp/main.cpp) | Device setup and a first draw (Vulkan) |
+| [rotating-cube](examples/rotating-cube/cpp/main.cpp) | Uniforms, push constants, depth testing (Vulkan) |
+| [render-to-texture](examples/render-to-texture/cpp/main.cpp) | Two passes with post-processing (Vulkan) |
+| [offscreen-rendering](examples/offscreen-rendering/cpp/main.cpp) | Rendering to an image file without a window (Vulkan) |
+| [hello-compute](examples/hello-compute/cpp/main.cpp) | A compute shader without a window (Vulkan) |
+| [webgpu-rotating-cube](examples/webgpu-rotating-cube/cpp/main.cpp) | Async WebGPU init, WGSL, textures, depth testing (WebAssembly) |
 
 ## Building
+
+### Native (Vulkan)
 
 ```bash
 git clone --recursive https://github.com/IASoft-PVT-LTD/IAGHI.git
@@ -196,13 +200,26 @@ cmake --preset IAGHI-x64-linux
 cmake --build --preset IAGHI-x64-linux --config Release
 ```
 
-The examples use SDL3, which needs the [usual X11 and Wayland packages](https://wiki.libsdl.org/SDL3/README-linux#build-dependencies) on Linux. Wayland surfaces aren't supported yet, so on a Wayland desktop run them through XWayland with `SDL_VIDEODRIVER=x11`.
+### WebAssembly (WebGPU)
 
-[CI](.github/workflows/ci.yaml) runs on every push and pull request to `main`. It builds the library and the examples with Clang on Linux x64 and MSVC on Windows x64, both at C++20 and C++23. It has no GPU, so it doesn't run them. [CMakePresets.json](CMakePresets.json) has presets for more targets that CI doesn't cover.
+Requires Emscripten (`emcmake` / `em++`). `IAGHI_BACKEND` defaults to `AUTO`, which selects `WEBGPU` under Emscripten and `VULKAN` on native targets.
+
+```bash
+embuilder build sysroot
+emcmake cmake --preset IAGHI-wasm32-emscripten
+cmake --build --preset IAGHI-wasm32-emscripten --config Release
+python3 -m http.server 8080 --directory out/build/IAGHI-wasm32-emscripten/bin/Release
+```
+
+Then open `http://localhost:8080/index.html` in a WebGPU-capable browser. On WebGPU, use WGSL shaders (`create_shader_from_wgsl`), uniform buffers instead of push constants, and separate `SampledImage` / `Sampler` descriptor bindings.
+
+The native examples use SDL3, which needs the [usual X11 and Wayland packages](https://wiki.libsdl.org/SDL3/README-linux#build-dependencies) on Linux. Wayland surfaces aren't supported yet, so on a Wayland desktop run them through XWayland with `SDL_VIDEODRIVER=x11`.
+
+[CI](.github/workflows/ci.yaml) runs on every push and pull request to `main`. It builds the library and the examples with Clang on Linux x64, MSVC on Windows x64, and Emscripten WebAssembly (WebGPU), all at C++20 and C++23. It has no GPU, so it doesn't run them. [CMakePresets.json](CMakePresets.json) has presets for more targets that CI doesn't cover.
 
 ## Roadmap
 
-- A WebGPU backend
+- Native desktop WebGPU backend support (Dawn / `wgpu-native`)
 - A tool that generates pipeline layouts and descriptor sets from JSON
 
 ## Contributing

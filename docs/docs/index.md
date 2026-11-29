@@ -1,13 +1,13 @@
 # IAGHI
 
-**IA Graphics Hardware Interface** — a C++20 graphics and compute library over Vulkan 1.3.
+**IA Graphics Hardware Interface** — a C++20 graphics and compute library over Vulkan 1.3 and WebGPU (WebAssembly).
 
-IAGHI reduces Vulkan boilerplate while keeping explicit control: opaque handles, dynamic rendering, simplified resource states, and Auxid `Result<T>` error handling.
+IAGHI reduces graphics API boilerplate while keeping explicit control: opaque handles, dynamic rendering, simplified resource states, and Auxid `Result<T>` error handling.
 
 ## Requirements
 
-- **C++20** compiler with module support (MSVC or Clang)
-- **Vulkan SDK** and development libraries
+- **C++20** compiler with module support (MSVC, Clang, or Emscripten)
+- **Vulkan SDK** (for native Vulkan builds) or **Emscripten** with `emdawnwebgpu` (for WebAssembly WebGPU builds)
 - **CMake** 3.28+
 - **LibAuxid** (submodule) for `import auxid`
 - **Documentation build:** [Doxygen](https://www.doxygen.nl/) 1.9.8+ (1.11+ recommended for modules), Python 3 with packages in `docs/requirements.txt`
@@ -28,7 +28,8 @@ See the [README](https://github.com/IASoft-PVT-LTD/IAGHI#quick-start) for a comp
 - Batch create/destroy for buffers, images, and samplers
 - Simplified synchronization via `EResourceState`
 - Dynamic descriptor tables and binding layouts
-- SPIR-V shaders, off-screen rendering, render-to-texture
+- SPIR-V (Vulkan) and WGSL (WebGPU) shaders, off-screen rendering, render-to-texture
+- Synchronous and asynchronous (`create_device_async`) device initialization
 - Automatic GPU selection (discrete → integrated → virtual)
 - Optional `iaghi.utils` for GLSL→SPIR-V, image loading, and defaults
 
@@ -41,6 +42,7 @@ See the [README](https://github.com/IASoft-PVT-LTD/IAGHI#quick-start) for a comp
 | Off-screen Rendering | `examples/offscreen-rendering` | Headless rendering |
 | Hello Compute | `examples/hello-compute` | Compute pipeline |
 | Render to Texture | `examples/render-to-texture` | Multi-pass rendering |
+| WebGPU Rotating Cube | `examples/webgpu-rotating-cube` | Async WebGPU init, WGSL, textured cube |
 
 ## API reference
 
