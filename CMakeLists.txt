@@ -23,7 +23,33 @@ endif()
 
 auxid_setup_project()
 
+set(IAGHI_BACKEND "AUTO" CACHE STRING "Graphics backend (AUTO, VULKAN, WEBGPU)")
+set_property(CACHE IAGHI_BACKEND PROPERTY STRINGS AUTO VULKAN WEBGPU)
+
+if(IAGHI_BACKEND STREQUAL "AUTO")
+    if(EMSCRIPTEN)
+        set(IAGHI_RESOLVED_BACKEND "WEBGPU")
+    else()
+        set(IAGHI_RESOLVED_BACKEND "VULKAN")
+    endif()
+else()
+    string(TOUPPER "${IAGHI_BACKEND}" IAGHI_RESOLVED_BACKEND)
+endif()
+
+if(IAGHI_RESOLVED_BACKEND STREQUAL "VULKAN")
+    set(IAGHI_BACKEND_VULKAN ON)
+    set(IAGHI_BACKEND_WEBGPU OFF)
+elseif(IAGHI_RESOLVED_BACKEND STREQUAL "WEBGPU")
+    set(IAGHI_BACKEND_VULKAN OFF)
+    set(IAGHI_BACKEND_WEBGPU ON)
+else()
+    message(FATAL_ERROR "IAGHI: Unsupported IAGHI_BACKEND '${IAGHI_BACKEND}'. Expected AUTO, VULKAN, or WEBGPU.")
+endif()
+
+message(STATUS "IAGHI: Selected graphics backend: ${IAGHI_RESOLVED_BACKEND}")
+
 option(IAGHI_BUILD_UTILS "Build GHI Utils" ON)
+option(IAGHI_BUILD_UTILS_GLSL "Build GLSL-to-SPIR-V compiler in GHI Utils" ${IAGHI_BACKEND_VULKAN})
 option(IAGHI_BUILD_EXAMPLES "Build examples" ${IAGHI_IS_TOP_LEVEL})
 
 include(cmake/find_deps.cmake)

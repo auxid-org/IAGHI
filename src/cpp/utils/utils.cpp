@@ -16,9 +16,11 @@ module;
 
 #include <auxid/macros.hpp>
 
-#include <glslang/Public/ShaderLang.h>
-#include <glslang/Public/ResourceLimits.h>
-#include <SPIRV/GlslangToSpv.h>
+#if defined(IAGHI_HAS_GLSLANG)
+#  include <glslang/Public/ShaderLang.h>
+#  include <glslang/Public/ResourceLimits.h>
+#  include <SPIRV/GlslangToSpv.h>
+#endif
 
 #include <stb_image.h>
 
@@ -62,7 +64,9 @@ namespace ghi::utils
 
   auto initialize(Device device) -> Result<void>
   {
+#if defined(IAGHI_HAS_GLSLANG)
     glslang::InitializeProcess();
+#endif
 
     BufferDesc buffer_desc{
         .size_bytes = g_staging_buffer_size,
@@ -125,7 +129,9 @@ namespace ghi::utils
     g_staging_buffer = nullptr;
     g_staging_buffer_size = 0;
 
+#if defined(IAGHI_HAS_GLSLANG)
     glslang::FinalizeProcess();
+#endif
   }
 
   auto create_device_local_buffer(Device device, EBufferUsage usage, usize size, const void *initial_data,
@@ -200,6 +206,7 @@ namespace ghi::utils
   auto create_shader_from_glsl(Device device, const char *glsl, EShaderStage stage, const char *entry_point)
       -> Result<Shader>
   {
+#if defined(IAGHI_HAS_GLSLANG)
     const auto map_stage_to_glslang = [](EShaderStage stage) {
       switch (stage)
       {
@@ -255,5 +262,12 @@ namespace ghi::utils
       return fail("failed to create shader");
 
     return *shader_obj;
+#else
+    AU_UNUSED(device);
+    AU_UNUSED(glsl);
+    AU_UNUSED(stage);
+    AU_UNUSED(entry_point);
+    return fail("GLSL shader compilation is disabled (build with -DIAGHI_BUILD_UTILS_GLSL=ON or use WGSL on WebGPU)");
+#endif
   }
 } // namespace ghi::utils
