@@ -39,8 +39,10 @@ elseif(IAGHI_BACKEND_WEBGPU)
     target_compile_definitions(IAGHI PRIVATE IAGHI_BACKEND_WEBGPU=1)
 
     if(EMSCRIPTEN)
-        target_compile_options(IAGHI PUBLIC --use-port=emdawnwebgpu)
-        target_link_options(IAGHI PUBLIC --use-port=emdawnwebgpu)
+        # Match libauxid's Emscripten compile flags (-msimd128 -pthread) so
+        # Clang C++20 module PCMs are ABI/feature-compatible across CMake 3.28+.
+        target_compile_options(IAGHI PUBLIC -msimd128 -pthread --use-port=emdawnwebgpu)
+        target_link_options(IAGHI PUBLIC -pthread --use-port=emdawnwebgpu)
 
         # Ensure the emdawnwebgpu port is fetched and expose its include path
         # explicitly so C++20 module dependency scanning (clang-scan-deps)

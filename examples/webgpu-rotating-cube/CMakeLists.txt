@@ -19,7 +19,7 @@ if(EMSCRIPTEN)
         -sEXPORT_NAME=createIaghiCubeModule
         -sALLOW_MEMORY_GROWTH=1
         -sNO_EXIT_RUNTIME=1
-        -sENVIRONMENT=web
+        -sENVIRONMENT=web,worker
     )
 
     add_custom_command(TARGET webgpu-rotating-cube POST_BUILD
