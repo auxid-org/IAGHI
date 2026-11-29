@@ -25,7 +25,7 @@ if(EMSCRIPTEN)
     add_custom_command(TARGET webgpu-rotating-cube POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${CMAKE_CURRENT_SOURCE_DIR}/index.html"
-            "$<TARGET_FILE_DIR:webgpu-rotating-cube>/index.html"
-        COMMENT "Copying webgpu-rotating-cube index.html"
+            "$<TARGET_FILE_DIR:webgpu-rotating-cube>/webgpu-rotating-cube.html"
+        COMMENT "Copying webgpu-rotating-cube.html"
     )
 endif()
