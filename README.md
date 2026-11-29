@@ -38,7 +38,7 @@ IAGHI is a C++20 graphics and compute library over Vulkan 1.3 and WebGPU (WebAss
 
 ## Quick start
 
-You need CMake 3.28 or newer, Clang or MSVC, the Vulkan headers, and a GPU with Vulkan 1.3.
+For **Vulkan**, you need CMake 3.28 or newer, Clang or MSVC, the Vulkan headers, and a GPU with Vulkan 1.3. For **WebGPU**, you need CMake 3.28 or newer, Emscripten (`emcmake` / `em++`), and a WebGPU-capable browser.
 
 ```cmake
 cmake_minimum_required(VERSION 3.28)
@@ -48,7 +48,7 @@ include(FetchContent)
 
 FetchContent_Declare(
   IAGHI
-  GIT_REPOSITORY https://github.com/IASoft-PVT-LTD/IAGHI.git
+  GIT_REPOSITORY https://github.com/auxid-org/IAGHI.git
   GIT_TAG        main  # pin a commit
 )
 FetchContent_MakeAvailable(IAGHI)
@@ -60,7 +60,7 @@ set_target_properties(my_app PROPERTIES CXX_SCAN_FOR_MODULES ON)
 target_link_libraries(my_app PRIVATE IAGHI)
 ```
 
-`main.cpp`, which fills a buffer on the GPU without opening a window:
+`main.cpp`, which fills a buffer on the GPU without opening a window (Vulkan/GLSL shown below; see [webgpu-hello-compute](examples/webgpu-hello-compute/cpp/main.cpp) for the WGSL/WebGPU equivalent):
 
 ```cpp
 #include <auxid/macros.hpp>
@@ -154,11 +154,23 @@ auto main() -> int
 }
 ```
 
-To draw to a window, set `surface_creation_callback` to a function that returns a `VkSurfaceKHR`. Any windowing library with Vulkan support works, and the examples use SDL3. Without the callback, IAGHI renders off-screen and `copy_backbuffer_to_cpu` reads the image back.
+To draw to a window or canvas, set `surface_creation_callback` to a function that returns a `VkSurfaceKHR` (Vulkan) or a `WGPUSurface` (WebGPU). On Vulkan, any windowing library with Vulkan support works, and the native examples use SDL3; on WebGPU, pass a canvas selector via `WGPUEmscriptenSurfaceSourceCanvasHTMLSelector`. Without the callback, IAGHI renders off-screen and `copy_backbuffer_to_cpu` reads the image back.
 
 `span_from({...})` is for arguments, because the list it points to only lives until the end of the statement. If you keep a span in a description struct, as `pipeline_desc` does above, point it at a variable.
 
 IAGHI and everything linked into it use Auxid's compile flags: no exceptions and no RTTI. They must also share one C++ standard. The default is C++20, so set `CMAKE_CXX_STANDARD` before `FetchContent_MakeAvailable` if you want a newer one. `auxid_setup_project()` turns CMake's module scanning off, which is why the target turns it back on.
+
+## WebGPU support
+
+IAGHI includes a WebGPU backend targeting standard `webgpu.h` via Emscripten's `emdawnwebgpu` port. `IAGHI_BACKEND` defaults to `AUTO`, which selects `WEBGPU` under Emscripten and `VULKAN` on native builds.
+
+Key differences when targeting WebGPU:
+
+- **Initialization:** Use `ghi::create_device_async(init_info, callback)` for zero-overhead browser apps (no Asyncify required). Synchronous `ghi::create_device`, `ghi::wait_idle`, `ghi::invalidate_buffer`, and `ghi::copy_backbuffer_to_cpu` also work when linking with `-sASYNCIFY=1` (or `-sJSPI=1`), which enables WebGPU `TimedWaitAny`.
+- **Shaders:** Provide WGSL via `ghi::create_shader_from_wgsl(device, wgsl, stage, entry_point)`. A single WGSL module can host multiple entry points (e.g., `vs_main` and `fs_main`). `IAGHI_BUILD_UTILS_GLSL` defaults to `OFF` on WebGPU so `glslang` and `SPIRV-Tools` are not pulled into WASM builds.
+- **Descriptors & pipelines:** Use separate `EDescriptorType::SampledImage` and `EDescriptorType::Sampler` bindings instead of `CombinedImageSampler`, mark read-only storage buffers with `BindingLayoutEntry::read_only = true`, and use `FrameBoundUniform` / `DynamicUniformBuffer` instead of push constants. Unsupported WebGPU features (push constants, bindless arrays, `CombinedImageSampler`, non-`Fill` polygon modes) return descriptive errors.
+- **GPU-to-CPU readback:** Call `ghi::invalidate_buffer(device, buffer)` before `ghi::map_buffer` when reading back GPU-written storage buffer data.
+- **Pthreads / COOP & COEP:** Because LibAuxid compiles Emscripten modules with `-msimd128 -pthread`, serve WebAssembly examples with `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` headers so `SharedArrayBuffer` is enabled.
 
 ## What's in it
 
@@ -187,14 +199,15 @@ The API reference is at [docs.iasoft.dev/iaghi](https://docs.iasoft.dev/iaghi).
 | [render-to-texture](examples/render-to-texture/cpp/main.cpp) | Two passes with post-processing (Vulkan) |
 | [offscreen-rendering](examples/offscreen-rendering/cpp/main.cpp) | Rendering to an image file without a window (Vulkan) |
 | [hello-compute](examples/hello-compute/cpp/main.cpp) | A compute shader without a window (Vulkan) |
-| [webgpu-rotating-cube](examples/webgpu-rotating-cube/cpp/main.cpp) | Async WebGPU init, WGSL, textures, depth testing (WebAssembly) |
+| [webgpu-rotating-cube](examples/webgpu-rotating-cube/cpp/main.cpp) | Async WebGPU init, WGSL, textures, mipmaps, depth testing (WebAssembly) |
+| [webgpu-hello-compute](examples/webgpu-hello-compute/cpp/main.cpp) | Sync WebGPU compute shader & GPU-to-CPU readback with Asyncify (WebAssembly) |
 
 ## Building
 
 ### Native (Vulkan)
 
 ```bash
-git clone --recursive https://github.com/IASoft-PVT-LTD/IAGHI.git
+git clone --recursive https://github.com/auxid-org/IAGHI.git
 cd IAGHI
 cmake --preset IAGHI-x64-linux
 cmake --build --preset IAGHI-x64-linux --config Release
@@ -208,10 +221,24 @@ Requires Emscripten (`emcmake` / `em++`). `IAGHI_BACKEND` defaults to `AUTO`, wh
 embuilder build sysroot
 emcmake cmake --preset IAGHI-wasm32-emscripten
 cmake --build --preset IAGHI-wasm32-emscripten --config Release
-python3 -m http.server 8080 --directory out/build/IAGHI-wasm32-emscripten/bin/Release
 ```
 
-Then open `http://localhost:8080/index.html` in a WebGPU-capable browser. On WebGPU, use WGSL shaders (`create_shader_from_wgsl`), uniform buffers instead of push constants, and separate `SampledImage` / `Sampler` descriptor bindings.
+Serve `out/build/IAGHI-wasm32-emscripten/bin/Release` with COOP/COEP headers enabled:
+
+```bash
+python3 -c '
+import http.server, socketserver
+class H(http.server.SimpleHTTPRequestHandler):
+    def __init__(self, *a, **kw): super().__init__(*a, directory="out/build/IAGHI-wasm32-emscripten/bin/Release", **kw)
+    def end_headers(self):
+        self.send_header("Cross-Origin-Opener-Policy", "same-origin")
+        self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
+        super().end_headers()
+socketserver.TCPServer(("", 8080), H).serve_forever()
+'
+```
+
+Then open `http://localhost:8080/webgpu-rotating-cube.html` or `http://localhost:8080/webgpu-hello-compute.html` in a WebGPU-capable browser.
 
 The native examples use SDL3, which needs the [usual X11 and Wayland packages](https://wiki.libsdl.org/SDL3/README-linux#build-dependencies) on Linux. Wayland surfaces aren't supported yet, so on a Wayland desktop run them through XWayland with `SDL_VIDEODRIVER=x11`.
 
@@ -234,4 +261,4 @@ Issues and feature requests are welcome. Contributions to the core code aren't b
 
 Copyright © 2026 IASoft (PVT) LTD. Licensed under the [Apache License, Version 2.0](LICENSE).
 
-IAGHI downloads its dependencies at configure time, each under its own license: [volk](https://github.com/zeux/volk), [Vulkan Memory Allocator](https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator), [glslang](https://github.com/KhronosGroup/glslang), [SPIRV-Tools](https://github.com/KhronosGroup/SPIRV-Tools), [SPIRV-Headers](https://github.com/KhronosGroup/SPIRV-Headers) and [stb](https://github.com/nothings/stb), plus [SDL](https://github.com/libsdl-org/SDL), [GLM](https://github.com/g-truc/glm) and [Dear ImGui](https://github.com/ocornut/imgui) for the examples.
+IAGHI downloads its dependencies at configure time, each under its own license: [volk](https://github.com/zeux/volk), [Vulkan Memory Allocator](https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator), [emdawnwebgpu (Dawn)](https://dawn.googlesource.com/dawn) (on WebAssembly), [glslang](https://github.com/KhronosGroup/glslang), [SPIRV-Tools](https://github.com/KhronosGroup/SPIRV-Tools), [SPIRV-Headers](https://github.com/KhronosGroup/SPIRV-Headers) and [stb](https://github.com/nothings/stb), plus [SDL](https://github.com/libsdl-org/SDL), [GLM](https://github.com/g-truc/glm) and [Dear ImGui](https://github.com/ocornut/imgui) for the examples.

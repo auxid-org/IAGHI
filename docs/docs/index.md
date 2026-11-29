@@ -43,6 +43,7 @@ See the [README](https://github.com/IASoft-PVT-LTD/IAGHI#quick-start) for a comp
 | Hello Compute | `examples/hello-compute` | Compute pipeline |
 | Render to Texture | `examples/render-to-texture` | Multi-pass rendering |
 | WebGPU Rotating Cube | `examples/webgpu-rotating-cube` | Async WebGPU init, WGSL, textured cube |
+| WebGPU Hello Compute | `examples/webgpu-hello-compute` | Headless WebGPU compute & CPU readback |
 
 ## API reference
 
