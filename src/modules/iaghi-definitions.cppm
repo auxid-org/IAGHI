@@ -80,6 +80,7 @@ export namespace ghi
   enum class EFormat
   {
     Undefined = 0,
+    R8Unorm,
     R8G8B8A8Unorm,
     R8G8B8A8Srgb,
     B8G8R8A8Srgb,
@@ -168,6 +169,7 @@ export namespace ghi
 
     SampledImage,
     StorageImage,
+    Sampler,
     CombinedImageSampler,
   };
 
@@ -235,6 +237,16 @@ export namespace ghi
     return static_cast<EBufferUsage>(static_cast<int>(a) & static_cast<int>(b));
   }
 
+  inline EShaderStage operator|(EShaderStage a, EShaderStage b)
+  {
+    return static_cast<EShaderStage>(static_cast<int>(a) | static_cast<int>(b));
+  }
+
+  inline EShaderStage operator&(EShaderStage a, EShaderStage b)
+  {
+    return static_cast<EShaderStage>(static_cast<int>(a) & static_cast<int>(b));
+  }
+
   // -----------------------------------------------------------------------------
   // Callbacks
   // -----------------------------------------------------------------------------
@@ -272,6 +284,7 @@ export namespace ghi
     u32 max_storage_buffers{1000};
     u32 max_sampled_images{1000};
     u32 max_storage_images{1000};
+    u32 max_samplers{1000};
   };
 
   /**
@@ -340,6 +353,7 @@ export namespace ghi
     EShaderStage visibility;
     EDescriptorType type;
     bool is_bindless{false};
+    bool read_only{false};
   };
 
   /**
@@ -578,6 +592,9 @@ export namespace ghi
   {
     switch (format)
     {
+    case EFormat::R8Unorm:
+      return 1;
+
     case EFormat::R8G8B8A8Unorm:
     case EFormat::R8G8B8A8Srgb:
     case EFormat::B8G8R8A8Srgb:

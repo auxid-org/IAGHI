@@ -54,6 +54,9 @@ namespace ghi
     case EFormat::Undefined:
       return VK_FORMAT_UNDEFINED;
 
+    case EFormat::R8Unorm:
+      return VK_FORMAT_R8_UNORM;
+
     case EFormat::R8G8B8A8Unorm:
       return VK_FORMAT_R8G8B8A8_UNORM;
     case EFormat::R8G8B8A8Srgb:
@@ -117,6 +120,9 @@ namespace ghi
     {
     case VK_FORMAT_UNDEFINED:
       return EFormat::Undefined;
+
+    case VK_FORMAT_R8_UNORM:
+      return EFormat::R8Unorm;
 
     case VK_FORMAT_R8G8B8A8_UNORM:
       return EFormat::R8G8B8A8Unorm;
@@ -260,6 +266,8 @@ namespace ghi
       return VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
     case EDescriptorType::StorageImage:
       return VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+    case EDescriptorType::Sampler:
+      return VK_DESCRIPTOR_TYPE_SAMPLER;
     case EDescriptorType::CombinedImageSampler:
       return VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
 
@@ -407,6 +415,13 @@ namespace ghi
   {
     AU_TRY_VAR(device, VulkanDevice::create(init_info));
     return reinterpret_cast<Device>(new VulkanDevice(std::move(device)));
+  }
+
+  auto VulkanBackend::create_device_async(const InitInfo &init_info, std::function<void(Result<Device>)> on_complete)
+      -> void
+  {
+    if (on_complete)
+      on_complete(create_device(init_info));
   }
 
   auto VulkanBackend::destroy_device(Device device) -> void
@@ -863,6 +878,16 @@ namespace ghi
   {
     vkCmdDrawIndexed(reinterpret_cast<VkCommandBuffer>(cmd), index_count, instance_count, first_index,
                      static_cast<i32>(first_vertex), first_instance);
+  }
+
+  auto VulkanBackend::cmd_draw_indirect(CommandBuffer cmd, Buffer indirect_buffer, u64 offset, u32 draw_count,
+                                        u32 stride) -> void
+  {
+    if (!indirect_buffer)
+      return;
+
+    const auto *impl = reinterpret_cast<VulkanBuffer *>(indirect_buffer);
+    vkCmdDrawIndirect(reinterpret_cast<VkCommandBuffer>(cmd), impl->get_handle(), offset, draw_count, stride);
   }
 
   auto VulkanBackend::cmd_draw_indexed_indirect(CommandBuffer cmd, Buffer indirect_buffer, u64 offset, u32 draw_count,

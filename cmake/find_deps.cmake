@@ -1,22 +1,24 @@
 include(FetchContent)
 
-FetchContent_Declare(
-        volk
-        GIT_REPOSITORY https://github.com/zeux/volk.git
-        GIT_TAG        vulkan-sdk-1.4.363.0
-        SYSTEM
-        EXCLUDE_FROM_ALL
-)
+if(IAGHI_BACKEND_VULKAN)
+    FetchContent_Declare(
+            volk
+            GIT_REPOSITORY https://github.com/zeux/volk.git
+            GIT_TAG        vulkan-sdk-1.4.363.0
+            SYSTEM
+            EXCLUDE_FROM_ALL
+    )
 
-FetchContent_Declare(
-        VulkanMemoryAllocator
-        GIT_REPOSITORY https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator.git
-        GIT_TAG        v3.5.0
-        SYSTEM
-        EXCLUDE_FROM_ALL
-)
+    FetchContent_Declare(
+            VulkanMemoryAllocator
+            GIT_REPOSITORY https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator.git
+            GIT_TAG        v3.5.0
+            SYSTEM
+            EXCLUDE_FROM_ALL
+    )
 
-FetchContent_MakeAvailable(volk VulkanMemoryAllocator)
+    FetchContent_MakeAvailable(volk VulkanMemoryAllocator)
+endif()
 
 if(IAGHI_BUILD_UTILS)
     FetchContent_Declare(
@@ -26,56 +28,46 @@ if(IAGHI_BUILD_UTILS)
             OVERRIDE_FIND_PACKAGE
     )
 
-    FetchContent_Declare(
-            spirv-headers
-            GIT_REPOSITORY https://github.com/KhronosGroup/SPIRV-Headers.git
-            GIT_TAG        vulkan-sdk-1.4.341.0
-            SYSTEM
-            EXCLUDE_FROM_ALL
-    )
+    if(IAGHI_BUILD_UTILS_GLSL)
+        FetchContent_Declare(
+                spirv-headers
+                GIT_REPOSITORY https://github.com/KhronosGroup/SPIRV-Headers.git
+                GIT_TAG        vulkan-sdk-1.4.341.0
+                SYSTEM
+                EXCLUDE_FROM_ALL
+        )
 
-    FetchContent_MakeAvailable(STB_CMake spirv-headers)
+        FetchContent_MakeAvailable(STB_CMake spirv-headers)
 
-    FetchContent_Declare(
-            spirv-tools
-            GIT_REPOSITORY https://github.com/KhronosGroup/SPIRV-Tools.git
-            GIT_TAG        v2026.1
-            SYSTEM
-            EXCLUDE_FROM_ALL
-    )
-    set(SPIRV_SKIP_TESTS ON CACHE BOOL "" FORCE)
-    set(SPIRV_SKIP_EXECUTABLES ON CACHE BOOL "" FORCE)
+        FetchContent_Declare(
+                spirv-tools
+                GIT_REPOSITORY https://github.com/KhronosGroup/SPIRV-Tools.git
+                GIT_TAG        v2026.1
+                SYSTEM
+                EXCLUDE_FROM_ALL
+        )
+        set(SPIRV_SKIP_TESTS ON CACHE BOOL "" FORCE)
+        set(SPIRV_SKIP_EXECUTABLES ON CACHE BOOL "" FORCE)
 
-    FetchContent_MakeAvailable(spirv-tools)
+        FetchContent_MakeAvailable(spirv-tools)
 
-    FetchContent_Declare(
-            glslang
-            GIT_REPOSITORY https://github.com/KhronosGroup/glslang.git
-            GIT_TAG        vulkan-sdk-1.4.341.0
-            SYSTEM
-            EXCLUDE_FROM_ALL
-    )
-    set(GLSLANG_TESTS OFF CACHE BOOL "" FORCE)
-    set(ENABLE_CTEST OFF CACHE BOOL "" FORCE)
+        FetchContent_Declare(
+                glslang
+                GIT_REPOSITORY https://github.com/KhronosGroup/glslang.git
+                GIT_TAG        vulkan-sdk-1.4.341.0
+                SYSTEM
+                EXCLUDE_FROM_ALL
+        )
+        set(GLSLANG_TESTS OFF CACHE BOOL "" FORCE)
+        set(ENABLE_CTEST OFF CACHE BOOL "" FORCE)
 
-    FetchContent_MakeAvailable(glslang)
-endif ()
+        FetchContent_MakeAvailable(glslang)
+    else()
+        FetchContent_MakeAvailable(STB_CMake)
+    endif()
+endif()
 
 if(IAGHI_BUILD_SANDBOX OR IAGHI_BUILD_EXAMPLES)
-    FetchContent_Declare(
-            DearImGui_CMake
-            GIT_REPOSITORY https://github.com/I-A-S/imgui-cmake
-            GIT_TAG        6cc029fb9a0d89424759fe60b680413b1f35bcd4
-            OVERRIDE_FIND_PACKAGE
-    )
-
-    FetchContent_Declare(
-            SDL
-            GIT_REPOSITORY https://github.com/libsdl-org/SDL
-            GIT_TAG        release-3.4.20
-            OVERRIDE_FIND_PACKAGE
-    )
-
     FetchContent_Declare(
             glm
             GIT_REPOSITORY https://github.com/g-truc/glm
@@ -83,5 +75,23 @@ if(IAGHI_BUILD_SANDBOX OR IAGHI_BUILD_EXAMPLES)
             OVERRIDE_FIND_PACKAGE
     )
 
-    FetchContent_MakeAvailable(SDL glm DearImGui_CMake)
+    if(IAGHI_BACKEND_VULKAN)
+        FetchContent_Declare(
+                DearImGui_CMake
+                GIT_REPOSITORY https://github.com/I-A-S/imgui-cmake
+                GIT_TAG        6cc029fb9a0d89424759fe60b680413b1f35bcd4
+                OVERRIDE_FIND_PACKAGE
+        )
+
+        FetchContent_Declare(
+                SDL
+                GIT_REPOSITORY https://github.com/libsdl-org/SDL
+                GIT_TAG        release-3.4.20
+                OVERRIDE_FIND_PACKAGE
+        )
+
+        FetchContent_MakeAvailable(SDL glm DearImGui_CMake)
+    else()
+        FetchContent_MakeAvailable(glm)
+    endif()
 endif()

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>IAGHI WebGPU Rotating Cube</title>
+  <style>
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      background: #0f141e;
+      display: grid;
+      place-items: center;
+      font-family: system-ui, -apple-system, sans-serif;
+      color: #e5e7eb;
+    }
+    canvas {
+      width: min(800px, 92vw);
+      height: min(600px, 75vh);
+      border-radius: 12px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+      display: block;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="canvas" width="800" height="600"></canvas>
+  <script type="module">
+    import createIaghiCubeModule from "./webgpu-rotating-cube.mjs";
+
+    const canvas = document.getElementById("canvas");
+    const mod = await createIaghiCubeModule({ canvas });
+
+    function syncSize() {
+      const dpr = window.devicePixelRatio || 1;
+      const w = Math.max(1, Math.floor(canvas.clientWidth * dpr));
+      const h = Math.max(1, Math.floor(canvas.clientHeight * dpr));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+        mod._iaghi_cube_resize(w, h);
+      }
+    }
+
+    window.addEventListener("resize", syncSize);
+    requestAnimationFrame(syncSize);
+  </script>
+</body>
+</html>

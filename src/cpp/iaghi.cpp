@@ -10,175 +10,197 @@
 module;
 
 #include <functional>
+#include <utility>
 
 module iaghi;
 
+#if defined(IAGHI_BACKEND_WEBGPU)
+import iaghi.webgpu;
+#else
 import iaghi.vulkan;
+#endif
 
 namespace ghi
 {
+#if defined(IAGHI_BACKEND_WEBGPU)
+  using ActiveBackend = WebGPUBackend;
+#else
+  using ActiveBackend = VulkanBackend;
+#endif
+
   auto create_device(const InitInfo &init_info) -> Result<Device>
   {
-    return VulkanBackend::create_device(init_info);
+    return ActiveBackend::create_device(init_info);
+  }
+
+  auto create_device_async(const InitInfo &init_info, std::function<void(Result<Device>)> on_complete) -> void
+  {
+    ActiveBackend::create_device_async(init_info, std::move(on_complete));
   }
 
   auto destroy_device(Device device) -> void
   {
-    VulkanBackend::destroy_device(device);
+    ActiveBackend::destroy_device(device);
   }
 
   auto create_buffers(Device device, Span<const BufferDesc> descs, Span<Buffer *const> out_handles) -> Result<void>
   {
-    return VulkanBackend::create_buffers(device, descs, out_handles);
+    return ActiveBackend::create_buffers(device, descs, out_handles);
   }
 
   auto destroy_buffers(Device device, Span<const Buffer> handles) -> void
   {
-    VulkanBackend::destroy_buffers(device, handles);
+    ActiveBackend::destroy_buffers(device, handles);
   }
 
   auto map_frame_bound_buffer(Device device, Buffer buffer) -> void *
   {
-    return VulkanBackend::map_frame_bound_buffer(device, buffer);
+    return ActiveBackend::map_frame_bound_buffer(device, buffer);
   }
 
   auto map_buffer(Device device, Buffer buffer) -> void *
   {
-    return VulkanBackend::map_buffer(device, buffer);
+    return ActiveBackend::map_buffer(device, buffer);
   }
 
   auto unmap_buffer(Device device, Buffer buffer) -> void
   {
-    VulkanBackend::unmap_buffer(device, buffer);
+    ActiveBackend::unmap_buffer(device, buffer);
   }
 
   auto invalidate_buffer(Device device, Buffer buffer) -> void
   {
-    VulkanBackend::invalidate_buffer(device, buffer);
+    ActiveBackend::invalidate_buffer(device, buffer);
   }
 
   auto create_images(Device device, Span<const ImageDesc> descs, Span<Image *const> out_handles) -> Result<void>
   {
-    return VulkanBackend::create_images(device, descs, out_handles);
+    return ActiveBackend::create_images(device, descs, out_handles);
   }
 
   auto destroy_images(Device device, Span<const Image> handles) -> void
   {
-    VulkanBackend::destroy_images(device, handles);
+    ActiveBackend::destroy_images(device, handles);
   }
 
   auto upload_image_data(Device device, Span<const Image> handles, Span<const u8 *const> image_data,
                          bool generate_mip_maps) -> Result<void>
   {
-    return VulkanBackend::upload_image_data(device, handles, image_data, generate_mip_maps);
+    return ActiveBackend::upload_image_data(device, handles, image_data, generate_mip_maps);
   }
 
   auto create_samplers(Device device, Span<const SamplerDesc> descs, Span<Sampler *const> out_handles) -> Result<void>
   {
-    return VulkanBackend::create_samplers(device, descs, out_handles);
+    return ActiveBackend::create_samplers(device, descs, out_handles);
   }
 
   auto destroy_samplers(Device device, Span<const Sampler> handles) -> void
   {
-    VulkanBackend::destroy_samplers(device, handles);
+    ActiveBackend::destroy_samplers(device, handles);
   }
 
   auto create_binding_layouts(Device device, Span<const Span<const BindingLayoutEntry>> entry_sets,
                               Span<BindingLayout *const> out_layouts) -> Result<void>
   {
-    return VulkanBackend::create_binding_layouts(device, entry_sets, out_layouts);
+    return ActiveBackend::create_binding_layouts(device, entry_sets, out_layouts);
   }
 
   auto destroy_binding_layouts(Device device, Span<const BindingLayout> layouts) -> void
   {
-    VulkanBackend::destroy_binding_layouts(device, layouts);
+    ActiveBackend::destroy_binding_layouts(device, layouts);
   }
 
   auto create_descriptor_tables(Device device, bool is_frame_bound, BindingLayout layout,
                                 Span<DescriptorTable *const> out_tables) -> Result<void>
   {
-    return VulkanBackend::create_descriptor_tables(device, is_frame_bound, layout, out_tables);
+    return ActiveBackend::create_descriptor_tables(device, is_frame_bound, layout, out_tables);
   }
 
   auto update_descriptor_tables(Device device, Span<const DescriptorUpdate> updates) -> void
   {
-    VulkanBackend::update_descriptor_tables(device, updates);
+    ActiveBackend::update_descriptor_tables(device, updates);
   }
 
   auto create_shader(Device device, const void *spirv_code, usize size, EShaderStage stage) -> Result<Shader>
   {
-    return VulkanBackend::create_shader(device, spirv_code, size, stage);
+    return ActiveBackend::create_shader(device, spirv_code, size, stage);
+  }
+
+  auto create_shader_from_wgsl(Device device, StringView wgsl_code, EShaderStage stage, const char *entry_point)
+      -> Result<Shader>
+  {
+    return ActiveBackend::create_shader_from_wgsl(device, wgsl_code, stage, entry_point);
   }
 
   auto destroy_shaders(Device device, Span<const Shader> shaders) -> void
   {
-    VulkanBackend::destroy_shaders(device, shaders);
+    ActiveBackend::destroy_shaders(device, shaders);
   }
 
   auto create_graphics_pipeline(Device device, const GraphicsPipelineDesc &desc) -> Result<Pipeline>
   {
-    return VulkanBackend::create_graphics_pipeline(device, desc);
+    return ActiveBackend::create_graphics_pipeline(device, desc);
   }
 
   auto create_compute_pipeline(Device device, const ComputePipelineDesc &desc) -> Result<Pipeline>
   {
-    return VulkanBackend::create_compute_pipeline(device, desc);
+    return ActiveBackend::create_compute_pipeline(device, desc);
   }
 
   auto destroy_pipeline(Device device, Pipeline pipeline) -> void
   {
-    VulkanBackend::destroy_pipeline(device, pipeline);
+    ActiveBackend::destroy_pipeline(device, pipeline);
   }
 
   auto resize_swapchain(Device device, u32 width, u32 height) -> Result<void>
   {
-    return VulkanBackend::resize_swapchain(device, width, height);
+    return ActiveBackend::resize_swapchain(device, width, height);
   }
 
   auto get_swapchain_format(Device device) -> EFormat
   {
-    return VulkanBackend::get_swapchain_format(device);
+    return ActiveBackend::get_swapchain_format(device);
   }
 
   auto get_swapchain_extent(Device device, u32 &width, u32 &height) -> void
   {
-    VulkanBackend::get_swapchain_extent(device, width, height);
+    ActiveBackend::get_swapchain_extent(device, width, height);
   }
 
   auto get_swapchain_image_count(Device device) -> u32
   {
-    return VulkanBackend::get_swapchain_image_count(device);
+    return ActiveBackend::get_swapchain_image_count(device);
   }
 
   auto begin_frame(Device device) -> CommandBuffer
   {
-    return VulkanBackend::begin_frame(device);
+    return ActiveBackend::begin_frame(device);
   }
 
   auto end_frame(Device device) -> void
   {
-    VulkanBackend::end_frame(device);
+    ActiveBackend::end_frame(device);
   }
 
   auto get_active_frame_index(Device device) -> u32
   {
-    return VulkanBackend::get_active_frame_index(device);
+    return ActiveBackend::get_active_frame_index(device);
   }
 
   auto copy_backbuffer_to_cpu(Device device, Span<u8> out_data) -> Result<void>
   {
-    return VulkanBackend::copy_backbuffer_to_cpu(device, out_data);
+    return ActiveBackend::copy_backbuffer_to_cpu(device, out_data);
   }
 
   auto wait_idle(Device device) -> void
   {
-    VulkanBackend::wait_idle(device);
+    ActiveBackend::wait_idle(device);
   }
 
   auto execute_single_time_commands(Device device, const std::function<void(CommandBuffer)> &commands_callback)
       -> Result<void>
   {
-    return VulkanBackend::execute_single_time_commands(device, commands_callback);
+    return ActiveBackend::execute_single_time_commands(device, commands_callback);
   }
 } // namespace ghi
 
@@ -186,92 +208,97 @@ namespace ghi
 {
   auto cmd_copy_buffer(CommandBuffer cmd, Buffer src, Buffer dst, u64 size, u64 src_offset, u64 dst_offset) -> void
   {
-    VulkanBackend::cmd_copy_buffer(cmd, src, dst, size, src_offset, dst_offset);
+    ActiveBackend::cmd_copy_buffer(cmd, src, dst, size, src_offset, dst_offset);
   }
 
   auto cmd_bind_vertex_buffers(CommandBuffer cmd, u32 first_binding, Span<const Buffer> buffers,
                                Span<const u64> offsets) -> void
   {
-    VulkanBackend::cmd_bind_vertex_buffers(cmd, first_binding, buffers, offsets);
+    ActiveBackend::cmd_bind_vertex_buffers(cmd, first_binding, buffers, offsets);
   }
 
   auto cmd_bind_index_buffer(CommandBuffer cmd, Buffer buffer, u64 offset, bool use_32_bit_indices) -> void
   {
-    VulkanBackend::cmd_bind_index_buffer(cmd, buffer, offset, use_32_bit_indices);
+    ActiveBackend::cmd_bind_index_buffer(cmd, buffer, offset, use_32_bit_indices);
   }
 
   auto cmd_begin_pipeline(CommandBuffer cmd, Pipeline pipeline) -> void
   {
-    VulkanBackend::cmd_begin_pipeline(cmd, pipeline);
+    ActiveBackend::cmd_begin_pipeline(cmd, pipeline);
   }
 
   auto cmd_end_pipeline(CommandBuffer cmd, Pipeline pipeline) -> void
   {
-    VulkanBackend::cmd_end_pipeline(cmd, pipeline);
+    ActiveBackend::cmd_end_pipeline(cmd, pipeline);
   }
 
   auto cmd_begin_rendering(Device device, CommandBuffer cmd, const RenderingInfo &info) -> void
   {
-    VulkanBackend::cmd_begin_rendering(device, cmd, info);
+    ActiveBackend::cmd_begin_rendering(device, cmd, info);
   }
 
   auto cmd_end_rendering(CommandBuffer cmd) -> void
   {
-    VulkanBackend::cmd_end_rendering(cmd);
+    ActiveBackend::cmd_end_rendering(cmd);
   }
 
   auto cmd_push_constants(CommandBuffer cmd, Pipeline pipeline, u32 offset, u32 size, const void *data) -> void
   {
-    VulkanBackend::cmd_push_constants(cmd, pipeline, offset, size, data);
+    ActiveBackend::cmd_push_constants(cmd, pipeline, offset, size, data);
   }
 
   auto cmd_bind_frame_bound_descriptor_table(CommandBuffer cmd, u32 set_index, Pipeline pipeline, DescriptorTable table)
       -> void
   {
-    VulkanBackend::cmd_bind_frame_bound_descriptor_table(cmd, set_index, pipeline, table);
+    ActiveBackend::cmd_bind_frame_bound_descriptor_table(cmd, set_index, pipeline, table);
   }
 
   auto cmd_bind_descriptor_table(CommandBuffer cmd, u32 set_index, Pipeline pipeline, DescriptorTable table,
                                  Span<const u32> offsets) -> void
   {
-    VulkanBackend::cmd_bind_descriptor_table(cmd, set_index, pipeline, table, offsets);
+    ActiveBackend::cmd_bind_descriptor_table(cmd, set_index, pipeline, table, offsets);
   }
 
   auto cmd_set_viewport(CommandBuffer cmd, f32 x, f32 y, f32 w, f32 h) -> void
   {
-    VulkanBackend::cmd_set_viewport(cmd, x, y, w, h);
+    ActiveBackend::cmd_set_viewport(cmd, x, y, w, h);
   }
 
   auto cmd_set_scissor(CommandBuffer cmd, i32 x, i32 y, i32 w, i32 h) -> void
   {
-    VulkanBackend::cmd_set_scissor(cmd, x, y, w, h);
+    ActiveBackend::cmd_set_scissor(cmd, x, y, w, h);
   }
 
   auto cmd_draw(CommandBuffer cmd, u32 vertex_count, u32 instance_count, u32 first_vertex, u32 first_instance) -> void
   {
-    VulkanBackend::cmd_draw(cmd, vertex_count, instance_count, first_vertex, first_instance);
+    ActiveBackend::cmd_draw(cmd, vertex_count, instance_count, first_vertex, first_instance);
   }
 
   auto cmd_draw_indexed(CommandBuffer cmd, u32 index_count, u32 instance_count, u32 first_index, u32 first_vertex,
                         u32 first_instance) -> void
   {
-    VulkanBackend::cmd_draw_indexed(cmd, index_count, instance_count, first_index, first_vertex, first_instance);
+    ActiveBackend::cmd_draw_indexed(cmd, index_count, instance_count, first_index, first_vertex, first_instance);
+  }
+
+  auto cmd_draw_indirect(CommandBuffer cmd, Buffer indirect_buffer, u64 offset, u32 draw_count, u32 stride) -> void
+  {
+    ActiveBackend::cmd_draw_indirect(cmd, indirect_buffer, offset, draw_count, stride);
   }
 
   auto cmd_draw_indexed_indirect(CommandBuffer cmd, Buffer indirect_buffer, u64 offset, u32 draw_count, u32 stride)
       -> void
   {
-    VulkanBackend::cmd_draw_indexed_indirect(cmd, indirect_buffer, offset, draw_count, stride);
+    ActiveBackend::cmd_draw_indexed_indirect(cmd, indirect_buffer, offset, draw_count, stride);
   }
 
   auto cmd_dispatch(CommandBuffer cmd, u32 group_count_x, u32 group_count_y, u32 group_count_z) -> void
   {
-    VulkanBackend::cmd_dispatch(cmd, group_count_x, group_count_y, group_count_z);
+    ActiveBackend::cmd_dispatch(cmd, group_count_x, group_count_y, group_count_z);
   }
 
   auto cmd_pipeline_barrier(CommandBuffer cmd, Span<const BufferBarrier> buffer_barriers,
                             Span<const ImageBarrier> image_barriers) -> void
   {
-    VulkanBackend::cmd_pipeline_barrier(cmd, buffer_barriers, image_barriers);
+    ActiveBackend::cmd_pipeline_barrier(cmd, buffer_barriers, image_barriers);
   }
 } // namespace ghi
