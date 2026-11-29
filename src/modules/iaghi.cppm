@@ -22,6 +22,12 @@ export namespace ghi
    */
   auto create_device(const InitInfo &init_info) -> Result<Device>;
   /**
+   * @brief Asynchronously creates a graphics device and swapchain (or offscreen context).
+   * @param init_info Application name, dimensions, validation, and optional surface callback.
+   * @param on_complete Callback invoked once device initialization completes or fails.
+   */
+  auto create_device_async(const InitInfo &init_info, std::function<void(Result<Device>)> on_complete) -> void;
+  /**
    * @brief Destroys a device and releases all associated resources.
    * @param device Device to destroy.
    */
@@ -150,6 +156,16 @@ export namespace ghi
    * @return Shader handle on success.
    */
   auto create_shader(Device device, const void *spirv_code, usize size, EShaderStage stage) -> Result<Shader>;
+  /**
+   * @brief Creates a shader module from WGSL source code (WebGPU backend).
+   * @param device Owning device.
+   * @param wgsl_code WGSL source text.
+   * @param stage Shader stage this module is used with.
+   * @param entry_point Shader entry point name (default "main").
+   * @return Shader handle on success.
+   */
+  auto create_shader_from_wgsl(Device device, StringView wgsl_code, EShaderStage stage,
+                               const char *entry_point = "main") -> Result<Shader>;
   /**
    * @brief Destroys shader modules.
    * @param device Owning device.
@@ -372,6 +388,15 @@ export namespace ghi
    */
   auto cmd_draw_indexed(CommandBuffer cmd, u32 index_count, u32 instance_count, u32 first_index, u32 first_vertex,
                         u32 first_instance) -> void;
+  /**
+   * @brief Dispatches non-indexed draws from an indirect buffer (GPU-generated draw parameters).
+   * @param cmd Command buffer.
+   * @param indirect_buffer Buffer containing draw command structures.
+   * @param offset Byte offset to the first indirect command.
+   * @param draw_count Number of indirect draws to process.
+   * @param stride Byte stride between consecutive indirect commands.
+   */
+  auto cmd_draw_indirect(CommandBuffer cmd, Buffer indirect_buffer, u64 offset, u32 draw_count, u32 stride) -> void;
   /**
    * @brief Dispatches draws from an indirect buffer (GPU-generated draw parameters).
    * @param cmd Command buffer.

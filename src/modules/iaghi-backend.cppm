@@ -25,6 +25,10 @@ export namespace ghi
   template<typename BackendT>
   concept IAGHI_BACKEND = requires() {
     { BackendT::create_device(std::declval<const InitInfo &>()) } -> std::same_as<Result<Device>>;
+    {
+      BackendT::create_device_async(std::declval<const InitInfo &>(),
+                                    std::declval<std::function<void(Result<Device>)>>())
+    } -> std::same_as<void>;
     { BackendT::destroy_device(std::declval<Device>()) } -> std::same_as<void>;
 
     {
@@ -73,6 +77,10 @@ export namespace ghi
     {
       BackendT::create_shader(std::declval<Device>(), std::declval<const void *>(), std::declval<usize>(),
                               std::declval<EShaderStage>())
+    } -> std::same_as<Result<Shader>>;
+    {
+      BackendT::create_shader_from_wgsl(std::declval<Device>(), std::declval<StringView>(),
+                                        std::declval<EShaderStage>(), std::declval<const char *>())
     } -> std::same_as<Result<Shader>>;
     { BackendT::destroy_shaders(std::declval<Device>(), std::declval<Span<const Shader>>()) } -> std::same_as<void>;
 
@@ -161,6 +169,11 @@ export namespace ghi
     {
       BackendT::cmd_draw_indexed(std::declval<CommandBuffer>(), std::declval<u32>(), std::declval<u32>(),
                                  std::declval<u32>(), std::declval<u32>(), std::declval<u32>())
+    } -> std::same_as<void>;
+
+    {
+      BackendT::cmd_draw_indirect(std::declval<CommandBuffer>(), std::declval<Buffer>(), std::declval<u64>(),
+                                  std::declval<u32>(), std::declval<u32>())
     } -> std::same_as<void>;
 
     {

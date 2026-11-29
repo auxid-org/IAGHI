@@ -562,6 +562,11 @@ namespace ghi
           image_info.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
         }
       }
+      else if (update.sampler)
+      {
+        write.pImageInfo = &image_info;
+        image_info.sampler = reinterpret_cast<VkSampler>(update.sampler);
+      }
 
       write.dstSet = table->handles[0];
       vkUpdateDescriptorSets(dev->get_handle(), 1, &write, 0, nullptr);
@@ -576,6 +581,16 @@ namespace ghi
                VulkanShaderModule::create(*dev, Span<const u32>(static_cast<const u32 *>(spirv_code), size >> 2),
                                           static_cast<VkShaderStageFlagBits>(map_shader_stage_enum_to_vk(stage))));
     return reinterpret_cast<Shader>(new VulkanShaderModule(std::move(shader)));
+  }
+
+  auto VulkanBackend::create_shader_from_wgsl(Device device, StringView wgsl_code, EShaderStage stage,
+                                              const char *entry_point) -> Result<Shader>
+  {
+    AU_UNUSED(device);
+    AU_UNUSED(wgsl_code);
+    AU_UNUSED(stage);
+    AU_UNUSED(entry_point);
+    return fail("Vulkan backend requires SPIR-V bytecode; use create_shader or utils::create_shader_from_glsl");
   }
 
   auto VulkanBackend::destroy_shaders(Device device, Span<const Shader> shaders) -> void

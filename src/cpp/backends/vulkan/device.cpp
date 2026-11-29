@@ -325,13 +325,15 @@ namespace ghi
     VkDescriptorPoolSize pool_sizes[] = {{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, init_info.max_uniform_buffers},
                                          {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, init_info.max_storage_buffers},
                                          {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, init_info.max_sampled_images},
-                                         {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, init_info.max_storage_images}};
+                                         {VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, init_info.max_sampled_images},
+                                         {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, init_info.max_storage_images},
+                                         {VK_DESCRIPTOR_TYPE_SAMPLER, init_info.max_samplers}};
 
     VkDescriptorPoolCreateInfo pool_info{};
     pool_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     pool_info.flags =
         VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT | VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
-    pool_info.poolSizeCount = 4;
+    pool_info.poolSizeCount = static_cast<u32>(std::size(pool_sizes));
     pool_info.pPoolSizes = pool_sizes;
     pool_info.maxSets = 1000;
 

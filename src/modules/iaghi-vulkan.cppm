@@ -30,6 +30,7 @@ export namespace ghi
   {
 public:
     static auto create_device(const InitInfo &init_info) -> Result<Device>;
+    static auto create_device_async(const InitInfo &init_info, std::function<void(Result<Device>)> on_complete) -> void;
     static auto destroy_device(Device device) -> void;
 
     static auto create_buffers(Device device, Span<const BufferDesc> descs, Span<Buffer *const> out_handles)
@@ -59,6 +60,8 @@ public:
     static auto update_descriptor_tables(Device device, Span<const DescriptorUpdate> updates) -> void;
 
     static auto create_shader(Device device, const void *spirv_code, usize size, EShaderStage stage) -> Result<Shader>;
+    static auto create_shader_from_wgsl(Device device, StringView wgsl_code, EShaderStage stage,
+                                        const char *entry_point = "main") -> Result<Shader>;
     static auto destroy_shaders(Device device, Span<const Shader> shaders) -> void;
 
     static auto create_graphics_pipeline(Device device, const GraphicsPipelineDesc &desc) -> Result<Pipeline>;
@@ -109,6 +112,8 @@ public:
         -> void;
     static auto cmd_draw_indexed(CommandBuffer cmd, u32 index_count, u32 instance_count, u32 first_index,
                                  u32 first_vertex, u32 first_instance) -> void;
+    static auto cmd_draw_indirect(CommandBuffer cmd, Buffer indirect_buffer, u64 offset, u32 draw_count, u32 stride)
+        -> void;
     static auto cmd_draw_indexed_indirect(CommandBuffer cmd, Buffer indirect_buffer, u64 offset, u32 draw_count,
                                           u32 stride) -> void;
     static auto cmd_dispatch(CommandBuffer cmd, u32 group_count_x, u32 group_count_y, u32 group_count_z) -> void;

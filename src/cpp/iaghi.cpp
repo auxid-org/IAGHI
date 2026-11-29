@@ -10,6 +10,7 @@
 module;
 
 #include <functional>
+#include <utility>
 
 module iaghi;
 
@@ -30,6 +31,11 @@ namespace ghi
   auto create_device(const InitInfo &init_info) -> Result<Device>
   {
     return ActiveBackend::create_device(init_info);
+  }
+
+  auto create_device_async(const InitInfo &init_info, std::function<void(Result<Device>)> on_complete) -> void
+  {
+    ActiveBackend::create_device_async(init_info, std::move(on_complete));
   }
 
   auto destroy_device(Device device) -> void
@@ -118,6 +124,12 @@ namespace ghi
   auto create_shader(Device device, const void *spirv_code, usize size, EShaderStage stage) -> Result<Shader>
   {
     return ActiveBackend::create_shader(device, spirv_code, size, stage);
+  }
+
+  auto create_shader_from_wgsl(Device device, StringView wgsl_code, EShaderStage stage, const char *entry_point)
+      -> Result<Shader>
+  {
+    return ActiveBackend::create_shader_from_wgsl(device, wgsl_code, stage, entry_point);
   }
 
   auto destroy_shaders(Device device, Span<const Shader> shaders) -> void
@@ -266,6 +278,11 @@ namespace ghi
                         u32 first_instance) -> void
   {
     ActiveBackend::cmd_draw_indexed(cmd, index_count, instance_count, first_index, first_vertex, first_instance);
+  }
+
+  auto cmd_draw_indirect(CommandBuffer cmd, Buffer indirect_buffer, u64 offset, u32 draw_count, u32 stride) -> void
+  {
+    ActiveBackend::cmd_draw_indirect(cmd, indirect_buffer, offset, draw_count, stride);
   }
 
   auto cmd_draw_indexed_indirect(CommandBuffer cmd, Buffer indirect_buffer, u64 offset, u32 draw_count, u32 stride)
