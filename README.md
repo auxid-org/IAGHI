@@ -170,7 +170,7 @@ Key differences when targeting WebGPU:
 - **Shaders:** Provide WGSL via `ghi::create_shader_from_wgsl(device, wgsl, stage, entry_point)`. A single WGSL module can host multiple entry points (e.g., `vs_main` and `fs_main`). `IAGHI_BUILD_UTILS_GLSL` defaults to `OFF` on WebGPU so `glslang` and `SPIRV-Tools` are not pulled into WASM builds.
 - **Descriptors & pipelines:** Use separate `EDescriptorType::SampledImage` and `EDescriptorType::Sampler` bindings instead of `CombinedImageSampler`, mark read-only storage buffers with `BindingLayoutEntry::read_only = true`, and use `FrameBoundUniform` / `DynamicUniformBuffer` instead of push constants. Unsupported WebGPU features (push constants, bindless arrays, `CombinedImageSampler`, non-`Fill` polygon modes) return descriptive errors.
 - **GPU-to-CPU readback:** Call `ghi::invalidate_buffer(device, buffer)` before `ghi::map_buffer` when reading back GPU-written storage buffer data.
-- **Pthreads / COOP & COEP:** Because LibAuxid compiles Emscripten modules with `-msimd128 -pthread`, serve WebAssembly examples with `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` headers so `SharedArrayBuffer` is enabled.
+- **Pthreads / COOP & COEP:** IAGHI takes `-pthread` from the `libauxid` target. By default LibAuxid builds WebAssembly with pthreads, so serve the examples with `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` so `SharedArrayBuffer` is enabled. Configure with `-DAUXID_WASM_THREADS=OFF` for a single-threaded build that needs neither header.
 
 ## What's in it
 
