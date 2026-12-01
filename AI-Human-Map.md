@@ -8,24 +8,24 @@ This file records which parts of IAGHI were written by people and which by AI, a
 
 | | Human | Claude Opus 5.5 | Gemini 4 Neon | All AI |
 | --- | --- | --- | --- | --- |
-| Whole repository, 10,880 lines | **61.2%** | 4.0% | 34.8% | **38.8%** |
-| Library only, 7,890 lines | **61.3%** | 0.0% | 38.7% | **38.7%** |
-| AI commits | | 8 | 9 | 17 |
+| Whole repository, 11,000 lines | **60.6%** | 5.3% | 34.1% | **39.4%** |
+| Library only, 8,008 lines | **60.5%** | 1.7% | 37.8% | **39.5%** |
+| AI commits | | 12 | 9 | 21 |
 
 The first commit marked as AI is from 2026-11-24. Percentages are rounded and may not add up to exactly 100.
 
-These numbers follow moved and copied lines back to their source. Without that, AI is 42.8% of the repository instead of 38.8%.
+These numbers follow moved and copied lines back to their source. Without that, AI is 43.4% of the repository instead of 39.4%.
 
 ## By area
 
 | Area | Lines | Human | Claude Opus 5.5 | Gemini 4 Neon | Files with no AI code commits |
 | --- | --- | --- | --- | --- | --- |
-| Library | 7,890 | 4,833 (61.3%) | 1 (0.0%) | 3,056 (38.7%) | 5 of 22 |
-| Examples | 1,675 | 1,133 (67.6%) | 32 (1.9%) | 510 (30.4%) | 0 of 9 |
+| Library | 8,008 | 4,842 (60.5%) | 136 (1.7%) | 3,030 (37.8%) | 5 of 22 |
+| Examples | 1,676 | 1,133 (67.6%) | 34 (2.0%) | 509 (30.4%) | 0 of 9 |
 | Build files and presets | 510 | 363 (71.2%) | 6 (1.2%) | 141 (27.6%) | 7 of 13 |
-| CI, tools and config | 516 | 229 (44.4%) | 273 (52.9%) | 14 (2.7%) | 6 of 9 |
+| CI, tools and config | 517 | 229 (44.3%) | 275 (53.2%) | 13 (2.5%) | 6 of 9 |
 | README and docs | 289 | 101 (34.9%) | 128 (44.3%) | 60 (20.8%) | 1 of 4 |
-| **Total** | 10,880 | 6,659 (61.2%) | 440 (4.0%) | 3,781 (34.8%) | 19 of 57 |
+| **Total** | 11,000 | 6,668 (60.6%) | 579 (5.3%) | 3,753 (34.1%) | 19 of 57 |
 
 ## Files with AI-written lines
 
@@ -37,21 +37,21 @@ Each count is the number of lines that survive today. The few human lines in fil
 | --- | --- | --- | --- | --- | --- |
 | [src/cpp/backends/vulkan/backend.cpp](src/cpp/backends/vulkan/backend.cpp) | 878 | 863 (98%) | 0 | 15 | Gemini 4 Neon: `R8Unorm`, `Sampler`, `create_device_async`, `cmd_draw_indirect` |
 | [src/cpp/backends/vulkan/device.cpp](src/cpp/backends/vulkan/device.cpp) | 430 | 425 (99%) | 1 | 4 | Opus 5.5: null check in `destroy`; Gemini 4 Neon: sampler & sampled-image descriptor pool sizes |
-| [src/cpp/backends/vulkan/pipeline.cpp](src/cpp/backends/vulkan/pipeline.cpp) | 516 | 504 (98%) | 0 | 12 | Gemini 4 Neon: standalone sampler descriptor update and `create_shader_from_wgsl` stub |
-| [src/cpp/backends/webgpu/backend.cpp](src/cpp/backends/webgpu/backend.cpp) | 789 | 26 (3%) | 0 | 763 | Gemini 4 Neon: WebGPU backend entry points, enum maps, command encoder state machine, CPU readback |
-| [src/cpp/backends/webgpu/buffer.cpp](src/cpp/backends/webgpu/buffer.cpp) | 223 | 22 (10%) | 0 | 201 | Gemini 4 Neon: WebGPU buffer management, host shadow buffers, frame-bound slicing, readback |
-| [src/cpp/backends/webgpu/device.cpp](src/cpp/backends/webgpu/device.cpp) | 564 | 2 (0%) | 0 | 562 | Gemini 4 Neon: WebGPU device/instance/adapter setup (sync & async), single-time commands, mipmap blit |
-| [src/cpp/backends/webgpu/image.cpp](src/cpp/backends/webgpu/image.cpp) | 301 | 12 (4%) | 0 | 289 | Gemini 4 Neon: WebGPU texture, view, sampler creation, and `wgpuQueueWriteTexture` uploads |
-| [src/cpp/backends/webgpu/pipeline.cpp](src/cpp/backends/webgpu/pipeline.cpp) | 558 | 13 (2%) | 0 | 545 | Gemini 4 Neon: WGSL shaders, bind group layouts, lazy bind group tables, graphics & compute pipelines |
-| [src/cpp/backends/webgpu/swapchain.cpp](src/cpp/backends/webgpu/swapchain.cpp) | 159 | 7 (4%) | 0 | 152 | Gemini 4 Neon: WebGPU surface/offscreen swapchain, depth target, acquire & present |
+| [src/cpp/backends/vulkan/pipeline.cpp](src/cpp/backends/vulkan/pipeline.cpp) | 522 | 506 (97%) | 4 | 12 | Gemini 4 Neon: standalone sampler descriptor update and `create_shader_from_wgsl` stub |
+| [src/cpp/backends/webgpu/backend.cpp](src/cpp/backends/webgpu/backend.cpp) | 785 | 30 (4%) | 10 | 745 | Gemini 4 Neon: WebGPU backend entry points, enum maps, command encoder state machine, CPU readback |
+| [src/cpp/backends/webgpu/buffer.cpp](src/cpp/backends/webgpu/buffer.cpp) | 229 | 22 (10%) | 7 | 200 | Gemini 4 Neon: WebGPU buffer management, host shadow buffers, frame-bound slicing, readback |
+| [src/cpp/backends/webgpu/device.cpp](src/cpp/backends/webgpu/device.cpp) | 598 | 2 (0%) | 32 | 564 | Gemini 4 Neon: WebGPU device/instance/adapter setup (sync & async), single-time commands, mipmap blit |
+| [src/cpp/backends/webgpu/image.cpp](src/cpp/backends/webgpu/image.cpp) | 307 | 11 (4%) | 6 | 290 | Gemini 4 Neon: WebGPU texture, view, sampler creation, and `wgpuQueueWriteTexture` uploads |
+| [src/cpp/backends/webgpu/pipeline.cpp](src/cpp/backends/webgpu/pipeline.cpp) | 581 | 15 (3%) | 27 | 539 | Gemini 4 Neon: WGSL shaders, bind group layouts, lazy bind group tables, graphics & compute pipelines |
+| [src/cpp/backends/webgpu/swapchain.cpp](src/cpp/backends/webgpu/swapchain.cpp) | 183 | 9 (5%) | 26 | 148 | Gemini 4 Neon: WebGPU surface/offscreen swapchain, depth target, acquire & present |
 | [src/cpp/iaghi.cpp](src/cpp/iaghi.cpp) | 239 | 167 (70%) | 0 | 72 | Gemini 4 Neon: compile-time `ActiveBackend` dispatch and new API forwards |
 | [src/cpp/utils/utils.cpp](src/cpp/utils/utils.cpp) | 211 | 197 (93%) | 0 | 14 | Gemini 4 Neon: gate glslang compilation behind `IAGHI_HAS_GLSLANG` |
 | [src/internal/webgpu_macros.hpp](src/internal/webgpu_macros.hpp) | 20 | 3 (15%) | 0 | 17 | Gemini 4 Neon: `WGPUStringView` conversion helpers |
 | [src/modules/iaghi-backend.cppm](src/modules/iaghi-backend.cppm) | 154 | 136 (88%) | 0 | 18 | Gemini 4 Neon: extracted shared `IAGHI_BACKEND` concept module with WebGPU parity additions |
 | [src/modules/iaghi-definitions.cppm](src/modules/iaghi-definitions.cppm) | 592 | 578 (98%) | 0 | 14 | Gemini 4 Neon: `R8Unorm`, `Sampler`, `read_only`, `max_samplers`, `EShaderStage` bitops |
 | [src/modules/iaghi-vulkan.cppm](src/modules/iaghi-vulkan.cppm) | 459 | 453 (99%) | 0 | 6 | Gemini 4 Neon: import shared `iaghi.backend` concept and new parity declarations |
-| [src/modules/iaghi-webgpu.cppm](src/modules/iaghi-webgpu.cppm) | 457 | 99 (22%) | 0 | 358 | Gemini 4 Neon: `iaghi.webgpu` internal backend module interface |
-| [src/modules/iaghi.cppm](src/modules/iaghi.cppm) | 401 | 387 (97%) | 0 | 14 | Gemini 4 Neon: `create_device_async`, `create_shader_from_wgsl`, `cmd_draw_indirect` declarations |
+| [src/modules/iaghi-webgpu.cppm](src/modules/iaghi-webgpu.cppm) | 467 | 99 (21%) | 10 | 358 | Gemini 4 Neon: `iaghi.webgpu` internal backend module interface |
+| [src/modules/iaghi.cppm](src/modules/iaghi.cppm) | 414 | 387 (93%) | 13 | 14 | Gemini 4 Neon: `create_device_async`, `create_shader_from_wgsl`, `cmd_draw_indirect` declarations |
 
 ### Examples
 
@@ -64,7 +64,7 @@ Each count is the number of lines that survive today. The few human lines in fil
 | [examples/rotating-cube/cpp/main.cpp](examples/rotating-cube/cpp/main.cpp) | 235 | 225 (96%) | 10 | 0 |
 | [examples/webgpu-hello-compute/cpp/main.cpp](examples/webgpu-hello-compute/cpp/main.cpp) | 188 | 35 (19%) | 0 | 153 |
 | [examples/webgpu-hello-compute/index.html](examples/webgpu-hello-compute/index.html) | 61 | 0 (0%) | 0 | 61 |
-| [examples/webgpu-rotating-cube/cpp/main.cpp](examples/webgpu-rotating-cube/cpp/main.cpp) | 280 | 31 (11%) | 0 | 249 |
+| [examples/webgpu-rotating-cube/cpp/main.cpp](examples/webgpu-rotating-cube/cpp/main.cpp) | 281 | 31 (11%) | 2 | 248 |
 | [examples/webgpu-rotating-cube/index.html](examples/webgpu-rotating-cube/index.html) | 47 | 0 (0%) | 0 | 47 |
 
 ### Build files and presets
@@ -82,7 +82,7 @@ Each count is the number of lines that survive today. The few human lines in fil
 
 | File | Lines | Human | Claude Opus 5.5 | Gemini 4 Neon |
 | --- | --- | --- | --- | --- |
-| [.github/workflows/ci.yaml](.github/workflows/ci.yaml) | 101 | 67 (66%) | 20 | 14 |
+| [.github/workflows/ci.yaml](.github/workflows/ci.yaml) | 102 | 67 (66%) | 22 | 13 |
 | [.gitmodules](.gitmodules) | 3 | 2 (67%) | 1 | 0 |
 | [tools/authorship_map.py](tools/authorship_map.py) | 252 | 0 (0%) | 252 | 0 |
 
@@ -109,6 +109,10 @@ Commits that only change this file are left out.
 
 | Commit | Date | Model | Author | Subject |
 | --- | --- | --- | --- | --- |
+| `dbdc4db` | 2026-12-01 | Claude Opus 5.5 | Claude | [DOCS]: Say When To Map, Unmap, And Update Descriptor Tables |
+| `588e436` | 2026-12-01 | Claude Opus 5.5 | Claude | [CI]: Pin emsdk To 7.0.1 |
+| `2771aaa` | 2026-12-01 | Claude Opus 5.5 | Claude | [FIX]: WebGPU - Report Validation Errors, Keep Compute Bind Groups, Render sRGB |
+| `1cb2660` | 2026-12-01 | Claude Opus 5.5 | Claude | [FIX]: Vulkan - Write Descriptor Updates To Every Per-Frame Set |
 | `7428cc4` | 2026-11-29 | Gemini 4 Neon | I-A-S | [DOCS]: Document WebGPU Backend And Compute Example In README |
 | `2db05bd` | 2026-11-29 | Gemini 4 Neon | I-A-S | [EXAMPLE]: Add WebGPU Hello Compute Example |
 | `a2d4064` | 2026-11-29 | Gemini 4 Neon | I-A-S | [FIX]: Match LibAuxid Emscripten Compile Flags For C++20 Module Compatibility |
