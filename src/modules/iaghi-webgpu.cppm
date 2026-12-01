@@ -252,7 +252,10 @@ private:
 
     u32 m_width{1};
     u32 m_height{1};
+    // m_format is what pipelines render to. For a surface it is the sRGB view of m_surface_format
+    // (canvases only offer non-sRGB storage formats), matching the sRGB swapchain the Vulkan backend picks.
     WGPUTextureFormat m_format{WGPUTextureFormat_BGRA8Unorm};
+    WGPUTextureFormat m_surface_format{WGPUTextureFormat_BGRA8Unorm};
     WGPUTextureFormat m_depth_format{WGPUTextureFormat_Depth32Float};
     WGPUTextureUsage m_surface_usage{WGPUTextureUsage_RenderAttachment};
     u32 m_buffer_count{WEBGPU_NUM_FRAMES_BUFFERED};
@@ -296,6 +299,14 @@ public:
     auto generate_mipmaps(WGPUCommandEncoder encoder, WebGPUImage &image) -> Result<void>;
 
     auto track_descriptor_table(WebGPUDescriptorTable *table) -> void;
+
+    // Wrap object creation in these so validation errors (bad WGSL, layout mismatches, ...) come back
+    // as a failed Result. WebGPU never returns null for an invalid object, so a null check catches
+    // nothing. The errors can only be awaited when the instance supports TimedWaitAny (on Emscripten:
+    // link with -sASYNCIFY or -sJSPI); without it these do nothing and errors go to the log via the
+    // uncaptured-error callback.
+    auto push_error_scope() -> void;
+    auto pop_error_scope(const char *what) -> Result<void>;
 
 public:
     [[nodiscard]] auto get_instance() const -> WGPUInstance

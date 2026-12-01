@@ -510,6 +510,46 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     m_descriptor_tables.push_back(table);
   }
 
+  auto WebGPUDevice::push_error_scope() -> void
+  {
+    if (m_device && m_supports_timed_wait)
+      wgpuDevicePushErrorScope(m_device, WGPUErrorFilter_Validation);
+  }
+
+  auto WebGPUDevice::pop_error_scope(const char *what) -> Result<void>
+  {
+    if (!m_device || !m_supports_timed_wait)
+      return {};
+
+    struct PopResult
+    {
+      WGPUPopErrorScopeStatus status{WGPUPopErrorScopeStatus_Error};
+      WGPUErrorType type{WGPUErrorType_NoError};
+      String message{};
+    } pop_res{};
+
+    WGPUPopErrorScopeCallbackInfo cb = WGPU_POP_ERROR_SCOPE_CALLBACK_INFO_INIT;
+    cb.mode = WGPUCallbackMode_WaitAnyOnly;
+    cb.userdata1 = &pop_res;
+    cb.callback = [](WGPUPopErrorScopeStatus status, WGPUErrorType type, WGPUStringView message, void *userdata1,
+                     void *) {
+      auto *out = static_cast<PopResult *>(userdata1);
+      out->status = status;
+      out->type = type;
+      if (message.data && message.length > 0)
+        out->message.assign(wgpu_sv_to_au(message));
+    };
+
+    WGPUFuture future = wgpuDevicePopErrorScope(m_device, cb);
+    WGPUFutureWaitInfo wait_info{future, WGPU_FALSE};
+    if (wgpuInstanceWaitAny(m_instance, 1, &wait_info, UINT64_MAX) != WGPUWaitStatus_Success)
+      return fail("{}: could not wait for the WebGPU error scope", what);
+
+    if (pop_res.status == WGPUPopErrorScopeStatus_Success && pop_res.type != WGPUErrorType_NoError)
+      return fail("{}: {}", what, pop_res.message);
+    return {};
+  }
+
   auto WebGPUDevice::get_or_create_mipmap_pipeline(WGPUTextureFormat format) -> Result<WGPURenderPipeline>
   {
     const u32 key = static_cast<u32>(format);

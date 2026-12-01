@@ -159,8 +159,14 @@ namespace ghi
         usage |= WGPUTextureUsage_RenderAttachment;
       }
 
+      dev->push_error_scope();
       auto image_res = WebGPUImage::create(dev->get_handle(), wgpu_format, {desc.width, desc.height, desc.depth}, usage,
                                            desc.type, desc.array_layers, desc.mip_levels, desc.debug_name);
+      if (auto scope = dev->pop_error_scope("WebGPU texture"); !scope && image_res.has_value())
+      {
+        image_res.unwrap().destroy();
+        image_res = fail(scope.error());
+      }
       if (!image_res.has_value())
       {
         for (u32 j = 0; j < i; ++j)
