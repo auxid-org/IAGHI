@@ -260,7 +260,8 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
 
     const ColorAttachment color_att{
         .texture = nullptr,
-        .clear_color = {0.06f, 0.08f, 0.12f, 1.0f},
+        // The swapchain is sRGB, so clear colours are linear: this is the page background #0f141e.
+        .clear_color = {0.0048f, 0.0070f, 0.0130f, 1.0f},
         .load_op_clear = true,
         .store_op_store = true,
     };

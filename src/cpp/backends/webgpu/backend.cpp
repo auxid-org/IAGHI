@@ -780,8 +780,13 @@ namespace ghi
     AU_UNUSED(offset);
     AU_UNUSED(size);
     AU_UNUSED(data);
-    auto &logger = auxid::get_thread_logger();
-    logger.error("WebGPU backend does not support cmd_push_constants; use a uniform buffer instead");
+    static bool s_reported = false;
+    if (!s_reported)
+    {
+      s_reported = true;
+      auto &logger = auxid::get_thread_logger();
+      logger.error("WebGPU backend does not support cmd_push_constants; use a uniform buffer instead");
+    }
   }
 
   auto WebGPUBackend::cmd_bind_frame_bound_descriptor_table(CommandBuffer cmd, u32 set_index, Pipeline pipeline,
@@ -905,24 +910,12 @@ namespace ghi
   auto WebGPUBackend::cmd_pipeline_barrier(CommandBuffer cmd, Span<const BufferBarrier> buffer_barriers,
                                            Span<const ImageBarrier> image_barriers) -> void
   {
+    // WebGPU synchronises resource use itself: each dispatch is its own usage scope, so writes from
+    // one dispatch are visible to the next one in the same compute pass, and passes are ordered.
+    // There is nothing to record. (Splitting the compute pass here would also drop every bind group
+    // set on it, breaking the next dispatch.)
+    AU_UNUSED(cmd);
     AU_UNUSED(buffer_barriers);
     AU_UNUSED(image_barriers);
-
-    auto *cb = reinterpret_cast<WebGPUCommandBuffer *>(cmd);
-    if (!cb || !cb->compute_pass)
-      return;
-
-    // WebGPU tracks transitions automatically between passes; splitting an active
-    // compute pass enforces strict storage-buffer memory ordering between dispatches.
-    WebGPUPipelineBase *prev = cb->active_pipeline;
-    cb->ensure_compute_pass_ended();
-
-    WGPUComputePassDescriptor cp_desc = WGPU_COMPUTE_PASS_DESCRIPTOR_INIT;
-    cb->compute_pass = wgpuCommandEncoderBeginComputePass(cb->encoder, &cp_desc);
-    if (cb->compute_pass && prev && prev->is_compute())
-    {
-      auto *comp = static_cast<WebGPUComputePipeline *>(prev);
-      wgpuComputePassEncoderSetPipeline(cb->compute_pass, comp->get_handle());
-    }
   }
 } // namespace ghi

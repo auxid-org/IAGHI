@@ -40,9 +40,16 @@ namespace ghi
     WGPUShaderModuleDescriptor desc = WGPU_SHADER_MODULE_DESCRIPTOR_INIT;
     desc.nextInChain = &wgsl_source.chain;
 
+    device.push_error_scope();
     WGPUShaderModule mod = wgpuDeviceCreateShaderModule(device.get_handle(), &desc);
-    if (!mod)
+    if (auto scope = device.pop_error_scope("WGSL shader module"); !scope || !mod)
+    {
+      if (mod)
+        wgpuShaderModuleRelease(mod);
+      if (!scope)
+        return fail(scope.error());
       return fail("Failed to create WebGPU shader module from WGSL");
+    }
 
     WebGPUShaderModule result{};
     result.handle = mod;
@@ -139,9 +146,15 @@ namespace ghi
     desc.entryCount = wgpu_entries.size();
     desc.entries = wgpu_entries.empty() ? nullptr : wgpu_entries.data();
 
+    device.push_error_scope();
     result.handle = wgpuDeviceCreateBindGroupLayout(device.get_handle(), &desc);
-    if (!result.handle)
+    if (auto scope = device.pop_error_scope("WebGPU bind group layout"); !scope || !result.handle)
+    {
+      result.destroy();
+      if (!scope)
+        return fail(scope.error());
       return fail("Failed to create WebGPU bind group layout");
+    }
 
     return result;
   }
@@ -417,10 +430,15 @@ namespace ghi
     rpd.fragment = fs ? &frag : nullptr;
     rpd.depthStencil = (depth_format != WGPUTextureFormat_Undefined) ? &depth_stencil : nullptr;
 
+    device.push_error_scope();
     WGPURenderPipeline pipe = wgpuDeviceCreateRenderPipeline(device.get_handle(), &rpd);
-    if (!pipe)
+    if (auto scope = device.pop_error_scope("WebGPU render pipeline"); !scope || !pipe)
     {
+      if (pipe)
+        wgpuRenderPipelineRelease(pipe);
       wgpuPipelineLayoutRelease(layout);
+      if (!scope)
+        return fail(scope.error());
       return fail("Failed to create WebGPU render pipeline");
     }
 
@@ -474,10 +492,15 @@ namespace ghi
     cpd.compute.module = cs->handle;
     cpd.compute.entryPoint = wgpu_sv(cs->entry_point.c_str());
 
+    device.push_error_scope();
     WGPUComputePipeline pipe = wgpuDeviceCreateComputePipeline(device.get_handle(), &cpd);
-    if (!pipe)
+    if (auto scope = device.pop_error_scope("WebGPU compute pipeline"); !scope || !pipe)
     {
+      if (pipe)
+        wgpuComputePipelineRelease(pipe);
       wgpuPipelineLayoutRelease(layout);
+      if (!scope)
+        return fail(scope.error());
       return fail("Failed to create WebGPU compute pipeline");
     }
 

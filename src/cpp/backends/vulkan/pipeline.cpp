@@ -568,8 +568,14 @@ namespace ghi
         image_info.sampler = reinterpret_cast<VkSampler>(update.sampler);
       }
 
-      write.dstSet = table->handles[0];
-      vkUpdateDescriptorSets(dev->get_handle(), 1, &write, 0, nullptr);
+      // A frame-bound table owns one descriptor set per frame in flight. Resources that are not
+      // frame-bound (static buffers, images, samplers) must reach every one of those sets, or the
+      // frames that bind sets 1..N-1 read descriptors that were never written.
+      for (u32 f = 0; f < table->handle_count; f++)
+      {
+        write.dstSet = table->handles[f];
+        vkUpdateDescriptorSets(dev->get_handle(), 1, &write, 0, nullptr);
+      }
     }
   }
 

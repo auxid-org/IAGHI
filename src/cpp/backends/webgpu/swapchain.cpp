@@ -28,6 +28,17 @@ namespace ghi
   auto WebGPUSwapchain::create(WebGPUDevice &device, u32 width, u32 height) -> Result<WebGPUSwapchain>
   {
     WebGPUSwapchain result{};
+    const auto srgb_view_of = [](WGPUTextureFormat format) -> WGPUTextureFormat {
+      switch (format)
+      {
+      case WGPUTextureFormat_BGRA8Unorm:
+        return WGPUTextureFormat_BGRA8UnormSrgb;
+      case WGPUTextureFormat_RGBA8Unorm:
+        return WGPUTextureFormat_RGBA8UnormSrgb;
+      default:
+        return format;
+      }
+    };
     result.m_width = std::max(1u, width);
     result.m_height = std::max(1u, height);
     result.m_depth_format = WGPUTextureFormat_Depth32Float;
@@ -54,10 +65,14 @@ namespace ghi
         result.m_format = WGPUTextureFormat_BGRA8Unorm;
         result.m_surface_usage = WGPUTextureUsage_RenderAttachment;
       }
+
+      result.m_surface_format = result.m_format;
+      result.m_format = srgb_view_of(result.m_surface_format);
     }
     else
     {
       result.m_format = WGPUTextureFormat_RGBA8Unorm;
+      result.m_surface_format = result.m_format;
       result.m_surface_usage = WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_CopySrc;
     }
 
@@ -103,7 +118,12 @@ namespace ghi
     {
       WGPUSurfaceConfiguration cfg = WGPU_SURFACE_CONFIGURATION_INIT;
       cfg.device = device.m_device;
-      cfg.format = m_format;
+      cfg.format = m_surface_format;
+      if (m_format != m_surface_format)
+      {
+        cfg.viewFormatCount = 1;
+        cfg.viewFormats = &m_format;
+      }
       cfg.usage = m_surface_usage;
       cfg.width = m_width;
       cfg.height = m_height;
@@ -164,7 +184,12 @@ namespace ghi
     }
 
     m_has_acquired_texture = true;
-    m_current_surface_view = wgpuTextureCreateView(m_current_surface_texture.texture, nullptr);
+    WGPUTextureViewDescriptor view_desc = WGPU_TEXTURE_VIEW_DESCRIPTOR_INIT;
+    view_desc.format = m_format;
+    view_desc.dimension = WGPUTextureViewDimension_2D;
+    view_desc.mipLevelCount = 1;
+    view_desc.arrayLayerCount = 1;
+    m_current_surface_view = wgpuTextureCreateView(m_current_surface_texture.texture, &view_desc);
     return m_current_surface_view != nullptr;
   }
 

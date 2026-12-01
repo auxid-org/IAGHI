@@ -49,6 +49,10 @@ export namespace ghi
   auto destroy_buffers(Device device, Span<const Buffer> handles) -> void;
   /**
    * @brief Maps a frame-bound buffer for CPU write/read for the current frame.
+   *
+   * Call it after begin_frame(): on Vulkan, begin_frame() is what selects this frame's slice and
+   * waits until the GPU has finished with it. Mapping earlier returns the slice of the frame that
+   * was just submitted. Call unmap_buffer() when the writes are done (see map_buffer()).
    * @param device Owning device.
    * @param buffer Buffer to map.
    * @return Host pointer to mapped memory, or nullptr on failure.
@@ -56,6 +60,11 @@ export namespace ghi
   auto map_frame_bound_buffer(Device device, Buffer buffer) -> void *;
   /**
    * @brief Maps a persistently mappable buffer for CPU access.
+   *
+   * Writes are only guaranteed to reach the GPU when unmap_buffer() is called. On Vulkan the
+   * memory stays mapped and unmap is cheap, but the WebGPU backend writes through a CPU shadow copy
+   * and uploads it on unmap, so code that keeps the pointer and skips unmap works on Vulkan and
+   * silently stops updating on WebGPU. Map, write, and unmap for every update.
    * @param device Owning device.
    * @param buffer Buffer to map.
    * @return Host pointer to mapped memory, or nullptr on failure.
@@ -142,6 +151,10 @@ export namespace ghi
                                 Span<DescriptorTable *const> out_tables) -> Result<void>;
   /**
    * @brief Updates descriptor tables with buffer, image, or sampler bindings.
+   *
+   * On a frame-bound table the update reaches every per-frame copy; a frame-bound buffer is bound
+   * at each frame's slice. Unless the binding is bindless, do not update a table that a frame still
+   * in flight may be using: call wait_idle() first.
    * @param device Owning device.
    * @param updates List of DescriptorUpdate records.
    */

@@ -96,9 +96,15 @@ namespace ghi
     desc.usage = wgpu_usage;
     desc.mappedAtCreation = WGPU_FALSE;
 
+    device.push_error_scope();
     result.m_handle = wgpuDeviceCreateBuffer(device.get_handle(), &desc);
-    if (!result.m_handle)
+    if (auto scope = device.pop_error_scope("WebGPU buffer"); !scope || !result.m_handle)
+    {
+      result.destroy();
+      if (!scope)
+        return fail(scope.error());
       return fail("Failed to create WebGPU buffer");
+    }
 
     if (host_visible)
       result.m_cpu_shadow.resize(static_cast<usize>(alloc_size), 0u);

@@ -112,7 +112,8 @@ jobs:
       - name: Setup Emscripten
         uses: mymindstorm/setup-emsdk@v14
         with:
-          version: latest
+          # Pinned like every other dependency; bump on purpose.
+          version: 7.0.1
 
       - name: Prepare Emscripten sysroot
         run: embuilder build sysroot
