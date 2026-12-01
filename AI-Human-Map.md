@@ -10,7 +10,7 @@ This file records which parts of IAGHI were written by people and which by AI, a
 | --- | --- | --- | --- | --- |
 | Whole repository, 11,001 lines | **60.6%** | 5.3% | 34.1% | **39.4%** |
 | Library only, 8,008 lines | **60.5%** | 1.7% | 37.8% | **39.5%** |
-| AI commits | | 13 | 9 | 22 |
+| AI commits | | 14 | 9 | 23 |
 
 The first commit marked as AI is from 2026-11-24. Percentages are rounded and may not add up to exactly 100.
 
@@ -109,6 +109,7 @@ Commits that only change this file are left out.
 
 | Commit | Date | Model | Author | Subject |
 | --- | --- | --- | --- | --- |
+| `d005fdc` | 2026-12-01 | Claude Opus 5.5 | Claude | [BUILD]: Bump libauxid To The AUXID_WASM_THREADS Merge |
 | `2b77dd0` | 2026-12-01 | Claude Opus 5.5 | Claude | [BUILD]: Take -pthread From libauxid, Allow Single-Threaded WASM |
 | `dbdc4db` | 2026-12-01 | Claude Opus 5.5 | Claude | [DOCS]: Say When To Map, Unmap, And Update Descriptor Tables |
 | `588e436` | 2026-12-01 | Claude Opus 5.5 | Claude | [CI]: Pin emsdk To 7.0.1 |
