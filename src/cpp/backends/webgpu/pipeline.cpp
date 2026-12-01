@@ -119,7 +119,7 @@ namespace ghi
         b.buffer.hasDynamicOffset = WGPU_TRUE;
         break;
       case EDescriptorType::SampledImage:
-        b.texture.sampleType = WGPUTextureSampleType_Float;
+        b.texture.sampleType = entry.depth_texture ? WGPUTextureSampleType_Depth : WGPUTextureSampleType_Float;
         b.texture.viewDimension = WGPUTextureViewDimension_2D;
         b.texture.multisampled = WGPU_FALSE;
         break;

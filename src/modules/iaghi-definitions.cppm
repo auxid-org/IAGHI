@@ -354,6 +354,9 @@ export namespace ghi
     EDescriptorType type;
     bool is_bindless{false};
     bool read_only{false};
+    // SampledImage only: the image has a depth format (for example a shadow map). WebGPU declares
+    // it as a depth texture, read with textureLoad or a comparison sampler; Vulkan ignores it.
+    bool depth_texture{false};
   };
 
   /**
