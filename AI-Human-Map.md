@@ -8,9 +8,9 @@ This file records which parts of IAGHI were written by people and which by AI, a
 
 | | Human | Claude Opus 5.5 | Gemini 4 Neon | All AI |
 | --- | --- | --- | --- | --- |
-| Whole repository, 11,000 lines | **60.6%** | 5.3% | 34.1% | **39.4%** |
+| Whole repository, 11,001 lines | **60.6%** | 5.3% | 34.1% | **39.4%** |
 | Library only, 8,008 lines | **60.5%** | 1.7% | 37.8% | **39.5%** |
-| AI commits | | 12 | 9 | 21 |
+| AI commits | | 13 | 9 | 22 |
 
 The first commit marked as AI is from 2026-11-24. Percentages are rounded and may not add up to exactly 100.
 
@@ -22,10 +22,10 @@ These numbers follow moved and copied lines back to their source. Without that, 
 | --- | --- | --- | --- | --- | --- |
 | Library | 8,008 | 4,842 (60.5%) | 136 (1.7%) | 3,030 (37.8%) | 5 of 22 |
 | Examples | 1,676 | 1,133 (67.6%) | 34 (2.0%) | 509 (30.4%) | 0 of 9 |
-| Build files and presets | 510 | 363 (71.2%) | 6 (1.2%) | 141 (27.6%) | 7 of 13 |
+| Build files and presets | 511 | 363 (71.0%) | 11 (2.2%) | 137 (26.8%) | 7 of 13 |
 | CI, tools and config | 517 | 229 (44.3%) | 275 (53.2%) | 13 (2.5%) | 6 of 9 |
-| README and docs | 289 | 101 (34.9%) | 128 (44.3%) | 60 (20.8%) | 1 of 4 |
-| **Total** | 11,000 | 6,668 (60.6%) | 579 (5.3%) | 3,753 (34.1%) | 19 of 57 |
+| README and docs | 289 | 101 (34.9%) | 129 (44.6%) | 59 (20.4%) | 1 of 4 |
+| **Total** | 11,001 | 6,668 (60.6%) | 585 (5.3%) | 3,748 (34.1%) | 19 of 57 |
 
 ## Files with AI-written lines
 
@@ -76,7 +76,7 @@ Each count is the number of lines that survive today. The few human lines in fil
 | [examples/CMakeLists.txt](examples/CMakeLists.txt) | 10 | 5 (50%) | 0 | 5 |
 | [examples/webgpu-hello-compute/CMakeLists.txt](examples/webgpu-hello-compute/CMakeLists.txt) | 28 | 0 (0%) | 0 | 28 |
 | [examples/webgpu-rotating-cube/CMakeLists.txt](examples/webgpu-rotating-cube/CMakeLists.txt) | 27 | 0 (0%) | 0 | 27 |
-| [src/CMakeLists.txt](src/CMakeLists.txt) | 91 | 42 (46%) | 0 | 49 |
+| [src/CMakeLists.txt](src/CMakeLists.txt) | 92 | 42 (46%) | 5 | 45 |
 
 ### CI, tools and config
 
@@ -90,7 +90,7 @@ Each count is the number of lines that survive today. The few human lines in fil
 
 | File | Lines | Human | Claude Opus 5.5 | Gemini 4 Neon |
 | --- | --- | --- | --- | --- |
-| [README.md](README.md) | 204 | 27 (13%) | 125 | 52 |
+| [README.md](README.md) | 204 | 27 (13%) | 126 | 51 |
 | [docs/docs/index.md](docs/docs/index.md) | 44 | 34 (77%) | 2 | 8 |
 | [docs/mkdocs.yml](docs/mkdocs.yml) | 38 | 37 (97%) | 1 | 0 |
 
@@ -109,6 +109,7 @@ Commits that only change this file are left out.
 
 | Commit | Date | Model | Author | Subject |
 | --- | --- | --- | --- | --- |
+| `2b77dd0` | 2026-12-01 | Claude Opus 5.5 | Claude | [BUILD]: Take -pthread From libauxid, Allow Single-Threaded WASM |
 | `dbdc4db` | 2026-12-01 | Claude Opus 5.5 | Claude | [DOCS]: Say When To Map, Unmap, And Update Descriptor Tables |
 | `588e436` | 2026-12-01 | Claude Opus 5.5 | Claude | [CI]: Pin emsdk To 7.0.1 |
 | `2771aaa` | 2026-12-01 | Claude Opus 5.5 | Claude | [FIX]: WebGPU - Report Validation Errors, Keep Compute Bind Groups, Render sRGB |
