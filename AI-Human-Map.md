@@ -8,24 +8,24 @@ This file records which parts of IAGHI were written by people and which by AI, a
 
 | | Human | Claude Opus 5.5 | Gemini 4 Neon | All AI |
 | --- | --- | --- | --- | --- |
-| Whole repository, 11,001 lines | **60.6%** | 5.3% | 34.1% | **39.4%** |
-| Library only, 8,008 lines | **60.5%** | 1.7% | 37.8% | **39.5%** |
-| AI commits | | 14 | 9 | 23 |
+| Whole repository, 11,004 lines | **60.6%** | 5.4% | 34.1% | **39.4%** |
+| Library only, 8,011 lines | **60.4%** | 1.7% | 37.8% | **39.6%** |
+| AI commits | | 15 | 9 | 24 |
 
 The first commit marked as AI is from 2026-11-24. Percentages are rounded and may not add up to exactly 100.
 
-These numbers follow moved and copied lines back to their source. Without that, AI is 43.4% of the repository instead of 39.4%.
+These numbers follow moved and copied lines back to their source. Without that, AI is 43.5% of the repository instead of 39.4%.
 
 ## By area
 
 | Area | Lines | Human | Claude Opus 5.5 | Gemini 4 Neon | Files with no AI code commits |
 | --- | --- | --- | --- | --- | --- |
-| Library | 8,008 | 4,842 (60.5%) | 136 (1.7%) | 3,030 (37.8%) | 5 of 22 |
+| Library | 8,011 | 4,842 (60.4%) | 140 (1.7%) | 3,029 (37.8%) | 5 of 22 |
 | Examples | 1,676 | 1,133 (67.6%) | 34 (2.0%) | 509 (30.4%) | 0 of 9 |
 | Build files and presets | 511 | 363 (71.0%) | 11 (2.2%) | 137 (26.8%) | 7 of 13 |
 | CI, tools and config | 517 | 229 (44.3%) | 275 (53.2%) | 13 (2.5%) | 6 of 9 |
 | README and docs | 289 | 101 (34.9%) | 129 (44.6%) | 59 (20.4%) | 1 of 4 |
-| **Total** | 11,001 | 6,668 (60.6%) | 585 (5.3%) | 3,748 (34.1%) | 19 of 57 |
+| **Total** | 11,004 | 6,668 (60.6%) | 589 (5.4%) | 3,747 (34.1%) | 19 of 57 |
 
 ## Files with AI-written lines
 
@@ -42,13 +42,13 @@ Each count is the number of lines that survive today. The few human lines in fil
 | [src/cpp/backends/webgpu/buffer.cpp](src/cpp/backends/webgpu/buffer.cpp) | 229 | 22 (10%) | 7 | 200 | Gemini 4 Neon: WebGPU buffer management, host shadow buffers, frame-bound slicing, readback |
 | [src/cpp/backends/webgpu/device.cpp](src/cpp/backends/webgpu/device.cpp) | 598 | 2 (0%) | 32 | 564 | Gemini 4 Neon: WebGPU device/instance/adapter setup (sync & async), single-time commands, mipmap blit |
 | [src/cpp/backends/webgpu/image.cpp](src/cpp/backends/webgpu/image.cpp) | 307 | 11 (4%) | 6 | 290 | Gemini 4 Neon: WebGPU texture, view, sampler creation, and `wgpuQueueWriteTexture` uploads |
-| [src/cpp/backends/webgpu/pipeline.cpp](src/cpp/backends/webgpu/pipeline.cpp) | 581 | 15 (3%) | 27 | 539 | Gemini 4 Neon: WGSL shaders, bind group layouts, lazy bind group tables, graphics & compute pipelines |
+| [src/cpp/backends/webgpu/pipeline.cpp](src/cpp/backends/webgpu/pipeline.cpp) | 581 | 15 (3%) | 28 | 538 | Gemini 4 Neon: WGSL shaders, bind group layouts, lazy bind group tables, graphics & compute pipelines |
 | [src/cpp/backends/webgpu/swapchain.cpp](src/cpp/backends/webgpu/swapchain.cpp) | 183 | 9 (5%) | 26 | 148 | Gemini 4 Neon: WebGPU surface/offscreen swapchain, depth target, acquire & present |
 | [src/cpp/iaghi.cpp](src/cpp/iaghi.cpp) | 239 | 167 (70%) | 0 | 72 | Gemini 4 Neon: compile-time `ActiveBackend` dispatch and new API forwards |
 | [src/cpp/utils/utils.cpp](src/cpp/utils/utils.cpp) | 211 | 197 (93%) | 0 | 14 | Gemini 4 Neon: gate glslang compilation behind `IAGHI_HAS_GLSLANG` |
 | [src/internal/webgpu_macros.hpp](src/internal/webgpu_macros.hpp) | 20 | 3 (15%) | 0 | 17 | Gemini 4 Neon: `WGPUStringView` conversion helpers |
 | [src/modules/iaghi-backend.cppm](src/modules/iaghi-backend.cppm) | 154 | 136 (88%) | 0 | 18 | Gemini 4 Neon: extracted shared `IAGHI_BACKEND` concept module with WebGPU parity additions |
-| [src/modules/iaghi-definitions.cppm](src/modules/iaghi-definitions.cppm) | 592 | 578 (98%) | 0 | 14 | Gemini 4 Neon: `R8Unorm`, `Sampler`, `read_only`, `max_samplers`, `EShaderStage` bitops |
+| [src/modules/iaghi-definitions.cppm](src/modules/iaghi-definitions.cppm) | 595 | 578 (97%) | 3 | 14 | Gemini 4 Neon: `R8Unorm`, `Sampler`, `read_only`, `max_samplers`, `EShaderStage` bitops |
 | [src/modules/iaghi-vulkan.cppm](src/modules/iaghi-vulkan.cppm) | 459 | 453 (99%) | 0 | 6 | Gemini 4 Neon: import shared `iaghi.backend` concept and new parity declarations |
 | [src/modules/iaghi-webgpu.cppm](src/modules/iaghi-webgpu.cppm) | 467 | 99 (21%) | 10 | 358 | Gemini 4 Neon: `iaghi.webgpu` internal backend module interface |
 | [src/modules/iaghi.cppm](src/modules/iaghi.cppm) | 414 | 387 (93%) | 13 | 14 | Gemini 4 Neon: `create_device_async`, `create_shader_from_wgsl`, `cmd_draw_indirect` declarations |
@@ -109,6 +109,7 @@ Commits that only change this file are left out.
 
 | Commit | Date | Model | Author | Subject |
 | --- | --- | --- | --- | --- |
+| `5375ab6` | 2026-12-01 | Claude Opus 5.5 | Claude | [SRC]: Let A Sampled Image Binding Be A Depth Texture |
 | `d005fdc` | 2026-12-01 | Claude Opus 5.5 | Claude | [BUILD]: Bump libauxid To The AUXID_WASM_THREADS Merge |
 | `2b77dd0` | 2026-12-01 | Claude Opus 5.5 | Claude | [BUILD]: Take -pthread From libauxid, Allow Single-Threaded WASM |
 | `dbdc4db` | 2026-12-01 | Claude Opus 5.5 | Claude | [DOCS]: Say When To Map, Unmap, And Update Descriptor Tables |
