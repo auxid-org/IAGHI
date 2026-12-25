@@ -6,7 +6,7 @@ IAGHI reduces graphics API boilerplate while keeping explicit control: opaque ha
 
 ## Requirements
 
-- **C++20** compiler with module support (MSVC, Clang, or Emscripten)
+- **Clang 21** or newer, or Emscripten
 - **Vulkan SDK** (for native Vulkan builds) or **Emscripten** with `emdawnwebgpu` (for WebAssembly WebGPU builds)
 - **CMake** 3.28+
 - **LibAuxid** (submodule) for `import auxid`

@@ -142,6 +142,9 @@ namespace ghi
 
     for (const auto &handle : handles)
     {
+      if (!handle)
+        continue;
+
       auto image = reinterpret_cast<VulkanImage *>(handle);
       image->destroy(dev->m_handle, dev->m_allocator);
       delete image;

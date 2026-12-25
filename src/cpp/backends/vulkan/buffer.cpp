@@ -180,6 +180,9 @@ namespace ghi
 
     for (const auto handle : handles)
     {
+      if (!handle)
+        continue;
+
       const auto buffer = reinterpret_cast<VulkanBuffer *>(handle);
       buffer->destroy();
       delete buffer;

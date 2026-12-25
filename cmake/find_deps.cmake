@@ -68,12 +68,14 @@ if(IAGHI_BUILD_UTILS)
 endif()
 
 if(IAGHI_BUILD_SANDBOX OR IAGHI_BUILD_EXAMPLES)
-    FetchContent_Declare(
-            glm
-            GIT_REPOSITORY https://github.com/g-truc/glm
-            GIT_TAG        1.0.3
-            OVERRIDE_FIND_PACKAGE
-    )
+    if(NOT TARGET iamath)
+        FetchContent_Declare(
+                iamath
+                GIT_REPOSITORY https://github.com/auxid-org/iamath.git
+                GIT_TAG        a53ae578d6d9b08eb16f677418b46bfaae607509
+        )
+        FetchContent_MakeAvailable(iamath)
+    endif()
 
     if(IAGHI_BACKEND_VULKAN)
         FetchContent_Declare(
@@ -90,8 +92,6 @@ if(IAGHI_BUILD_SANDBOX OR IAGHI_BUILD_EXAMPLES)
                 OVERRIDE_FIND_PACKAGE
         )
 
-        FetchContent_MakeAvailable(SDL glm DearImGui_CMake)
-    else()
-        FetchContent_MakeAvailable(glm)
+        FetchContent_MakeAvailable(SDL DearImGui_CMake)
     endif()
 endif()

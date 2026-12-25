@@ -10,19 +10,20 @@
 #include <cstring>
 
 #include <auxid/macros.hpp>
+#include <cstddef>
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
 
-#include <glm/glm.hpp>
-#include <glm/gtc/matrix_transform.hpp>
-
 import auxid;
+import iamath;
 import iaghi;
 import iaghi.utils;
 
 namespace ghi
 {
+  using namespace iamath;
+
   const auto OFFSCREEN_VERTEX_SHADER_SRC = R"(
 #version 460
 layout(location = 0) in vec3 inPosition;
@@ -107,8 +108,8 @@ void main()
 
   struct Vertex
   {
-    glm::vec3 pos;
-    glm::vec3 color;
+    vec3 pos;
+    vec3 color;
   };
 
   auto main() -> Result<void>
@@ -163,21 +164,20 @@ void main()
     };
 
     BindingLayout global_data_binding_layout;
-    AU_TRY_DISCARD(create_binding_layouts(
-        device,
-        span_from({span_from({BindingLayoutEntry{
-            .binding = 0,
-            .count = 1,
-            .visibility = EShaderStage::Vertex,
-            .type = EDescriptorType::UniformBuffer,
-        }})}),
-        span_from({&global_data_binding_layout})));
+    AU_TRY_DISCARD(create_binding_layouts(device,
+                                          span_from({span_from({BindingLayoutEntry{
+                                              .binding = 0,
+                                              .count = 1,
+                                              .visibility = EShaderStage::Vertex,
+                                              .type = EDescriptorType::UniformBuffer,
+                                          }})}),
+                                          span_from({&global_data_binding_layout})));
 
     const PushConstantRange push_constant_range{
         .offset = 0,
-        .size = sizeof(glm::mat4),
-        .stages =
-            static_cast<EShaderStage>(static_cast<u32>(EShaderStage::Vertex) | static_cast<u32>(EShaderStage::Fragment)),
+        .size = sizeof(mat4),
+        .stages = static_cast<EShaderStage>(static_cast<u32>(EShaderStage::Vertex) |
+                                            static_cast<u32>(EShaderStage::Fragment)),
     };
 
     const EFormat offscreen_format = EFormat::R8G8B8A8Unorm;
@@ -206,15 +206,14 @@ void main()
                utils::create_shader_from_glsl(device, POSTPROCESS_FRAGMENT_SHADER_SRC, EShaderStage::Fragment));
 
     BindingLayout postprocess_binding_layout;
-    AU_TRY_DISCARD(create_binding_layouts(
-        device,
-        span_from({span_from({BindingLayoutEntry{
-            .binding = 0,
-            .count = 1,
-            .visibility = EShaderStage::Fragment,
-            .type = EDescriptorType::CombinedImageSampler,
-        }})}),
-        span_from({&postprocess_binding_layout})));
+    AU_TRY_DISCARD(create_binding_layouts(device,
+                                          span_from({span_from({BindingLayoutEntry{
+                                              .binding = 0,
+                                              .count = 1,
+                                              .visibility = EShaderStage::Fragment,
+                                              .type = EDescriptorType::CombinedImageSampler,
+                                          }})}),
+                                          span_from({&postprocess_binding_layout})));
 
     EFormat swapchain_format = get_swapchain_format(device);
 
@@ -237,14 +236,13 @@ void main()
 
     // --- Resources ---
     Buffer ubo_global_data_buffer;
-    AU_TRY_DISCARD(create_buffers(
-        device,
-        span_from({BufferDesc{
-            .size_bytes = sizeof(glm::mat4),
-            .usage = EBufferUsage::FrameBoundUniform,
-            .cpu_visible = true,
-        }}),
-        span_from({&ubo_global_data_buffer})));
+    AU_TRY_DISCARD(create_buffers(device,
+                                  span_from({BufferDesc{
+                                      .size_bytes = sizeof(mat4),
+                                      .usage = EBufferUsage::FrameBoundUniform,
+                                      .cpu_visible = true,
+                                  }}),
+                                  span_from({&ubo_global_data_buffer})));
 
     DescriptorTable global_data_descriptor_table;
     AU_TRY_DISCARD(
@@ -321,7 +319,7 @@ void main()
                               .binding = 0,
                               .array_element = 0,
                               .image = offscreen_color,
-                              .sampler = utils::get_default_sampler()};
+                              .sampler = utils::get_default_sampler(device)};
       update_descriptor_tables(device, span_from({update}));
 
       current_width = width;
@@ -355,18 +353,19 @@ void main()
       // Ensure offscreen textures match swapchain size
       AU_TRY_DISCARD(update_offscreen_resources(width, height));
 
-      glm::mat4 proj = glm::perspective(glm::radians(45.0f), (f32) width / (f32) height, 0.1f, 100.0f);
-      glm::mat4 view =
-          glm::lookAt(glm::vec3(0.0f, 2.0f, 2.5f), glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+      mat4 proj =
+          perspective(Angle::from_degrees(45.0f), (f32) width / (f32) height, 0.1f, 100.0f, DepthRange::ZeroToOne)
+              .value_or(mat4{});
+      mat4 view = look_at(vec3(0.0f, 2.0f, 2.5f), vec3(0.0f, 0.0f, 0.0f), vec3(0.0f, 1.0f, 0.0f)).value_or(mat4{});
 
       // Vulkan specific adjustments
-      proj[1][1] *= -1;
+      proj.y.y *= -1;
 
-      glm::mat4 proj_view = proj * view;
+      mat4 proj_view = proj * view;
 
       {
         const auto ptr = map_frame_bound_buffer(device, ubo_global_data_buffer);
-        memcpy(ptr, &proj_view, sizeof(glm::mat4));
+        memcpy(ptr, &proj_view, sizeof(mat4));
         unmap_buffer(device, ubo_global_data_buffer);
       }
 
@@ -413,9 +412,9 @@ void main()
       cmd_bind_index_buffer(cmd, index_buffer, 0, false);
 
       rotation += 0.01f;
-      glm::mat4 model = glm::rotate(glm::mat4(1.0f), rotation, glm::vec3(0.5f, 1.0f, 0.0f));
+      mat4 model = to_mat4(rotation_around(vec3(0.5f, 1.0f, 0.0f), Angle::from_radians(rotation)).value_or(quat{}));
 
-      cmd_push_constants(cmd, offscreen_pipeline, 0, sizeof(glm::mat4), &model);
+      cmd_push_constants(cmd, offscreen_pipeline, 0, sizeof(mat4), &model);
 
       cmd_draw_indexed(cmd, 36, 1, 0, 0, 0);
 

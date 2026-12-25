@@ -9,7 +9,7 @@ set_target_properties(webgpu-rotating-cube PROPERTIES
 
 target_link_libraries(webgpu-rotating-cube PRIVATE
     IAGHI
-    glm::glm
+    iamath
 )
 
 if(EMSCRIPTEN)

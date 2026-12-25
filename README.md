@@ -4,7 +4,7 @@
 
   <img src="https://img.shields.io/badge/license-Apache_2.0-darkblue.svg" alt="License"/>
   <img src="https://img.shields.io/badge/standard-C%2B%2B20-darkred.svg" alt="C++ Standard"/>
-  <img src="https://img.shields.io/badge/compiler-MSVC | Clang | Emscripten-darkgreen.svg" alt="Compiler"/>
+  <img src="https://img.shields.io/badge/compiler-Clang | Emscripten-darkgreen.svg" alt="Compiler"/>
   <img src="https://img.shields.io/badge/platforms-Linux | Windows | WebAssembly-darkslateblue.svg" alt="Platforms"/>
 
   <p style="padding-top: 0.2rem;">
@@ -51,7 +51,7 @@ IAGHI has no stable API yet, so pin a commit. CI builds it for every platform, b
 
 ## Quick start
 
-For **Vulkan**, you need CMake 3.28 or newer, Clang or MSVC, the Vulkan headers, and a GPU with Vulkan 1.3. For **WebGPU**, you need CMake 3.28 or newer, Emscripten (`emcmake` / `em++`), and a WebGPU-capable browser.
+For **Vulkan**, you need CMake 3.28 or newer, Clang 21 or newer, the Vulkan headers, and a GPU with Vulkan 1.3. For **WebGPU**, you need CMake 3.28 or newer, Emscripten (`emcmake` / `em++`), and a WebGPU-capable browser.
 
 ```cmake
 cmake_minimum_required(VERSION 3.28)
@@ -255,7 +255,7 @@ Then open `http://localhost:8080/webgpu-rotating-cube.html` or `http://localhost
 
 The native examples use SDL3, which needs the [usual X11 and Wayland packages](https://wiki.libsdl.org/SDL3/README-linux#build-dependencies) on Linux. Wayland surfaces aren't supported yet, so on a Wayland desktop run them through XWayland with `SDL_VIDEODRIVER=x11`.
 
-[CI](.github/workflows/ci.yaml) runs on every push and pull request to `main`. It builds the library and the examples with Clang on Linux x64, MSVC on Windows x64, and Emscripten WebAssembly (WebGPU), all at C++20 and C++23. It has no GPU, so it doesn't run them. [CMakePresets.json](CMakePresets.json) has presets for more targets that CI doesn't cover.
+[CI](.github/workflows/ci.yaml) runs on every push and pull request to `main`. It builds the library and the examples with Clang 21 and 23 on Linux x64, the newest Clang on Windows x64, and Emscripten WebAssembly (WebGPU). It has no GPU, so it doesn't run them. [CMakePresets.json](CMakePresets.json) has presets for more targets that CI doesn't cover.
 
 After changing code, commit it and run `python3 tools/authorship_map.py` to update the [AI-Human Map](AI-Human-Map.md). CI checks that it is up to date.
 
@@ -265,7 +265,7 @@ Issues and feature requests are welcome. Contributions to the core code aren't b
 
 ## Dependencies
 
-IAGHI downloads its dependencies at configure time, each under its own license: [volk](https://github.com/zeux/volk), [Vulkan Memory Allocator](https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator), [emdawnwebgpu (Dawn)](https://dawn.googlesource.com/dawn) (on WebAssembly), [glslang](https://github.com/KhronosGroup/glslang), [SPIRV-Tools](https://github.com/KhronosGroup/SPIRV-Tools), [SPIRV-Headers](https://github.com/KhronosGroup/SPIRV-Headers) and [stb](https://github.com/nothings/stb), plus [SDL](https://github.com/libsdl-org/SDL), [GLM](https://github.com/g-truc/glm) and [Dear ImGui](https://github.com/ocornut/imgui) for the examples.
+IAGHI downloads its dependencies at configure time, each under its own license: [volk](https://github.com/zeux/volk), [Vulkan Memory Allocator](https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator), [emdawnwebgpu (Dawn)](https://dawn.googlesource.com/dawn) (on WebAssembly), [glslang](https://github.com/KhronosGroup/glslang), [SPIRV-Tools](https://github.com/KhronosGroup/SPIRV-Tools), [SPIRV-Headers](https://github.com/KhronosGroup/SPIRV-Headers) and [stb](https://github.com/nothings/stb), plus [SDL](https://github.com/libsdl-org/SDL), [iamath](https://github.com/auxid-org/iamath) and [Dear ImGui](https://github.com/ocornut/imgui) for the examples.
 
 ## License
 

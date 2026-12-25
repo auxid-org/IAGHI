@@ -14,14 +14,15 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
 
-#include <glm/glm.hpp>
-
 import auxid;
+import iamath;
 import iaghi;
 import iaghi.utils;
 
 namespace ghi
 {
+  using namespace iamath;
+
   const auto VERTEX_SHADER_SRC = R"(
 #version 460
 layout(location = 0) in vec2 inPosition;
@@ -49,8 +50,8 @@ void main()
 
   struct Vertex
   {
-    glm::vec2 pos;
-    glm::vec3 color;
+    vec2 pos;
+    vec3 color;
   };
 
   auto main() -> Result<void>

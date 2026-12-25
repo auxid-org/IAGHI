@@ -35,51 +35,77 @@ namespace ghi::utils
 {
   using namespace au;
 
-  usize g_staging_buffer_size{64 * 1024};
-  Buffer g_staging_buffer{NULL};
-
-  Image g_default_image{NULL};
-  Sampler g_default_sampler{NULL};
-
-  auto ensure_min_staging_buffer_size(Device device, usize size) -> Result<void>
+  namespace
   {
-    if (g_staging_buffer_size >= size)
-      return {};
+    constexpr usize FIRST_STAGING_BUFFER_SIZE = 64 * 1024;
 
-    if (g_staging_buffer != NULL)
+    /// What initialize makes for a device.
+    struct Helpers
     {
-      ghi::destroy_buffers(device, span_from({g_staging_buffer}));
-      g_staging_buffer = NULL;
+      Device device{};
+      Buffer staging_buffer{};
+      usize staging_buffer_size{};
+      Image default_image{};
+      Sampler default_sampler{};
+    };
+
+    // One entry for each device, so that a program can have more than one.
+    Vec<Helpers> g_helpers;
+
+    auto find_helpers(Device device) -> Helpers *
+    {
+      for (Helpers &helpers : g_helpers)
+      {
+        if (helpers.device == device)
+          return &helpers;
+      }
+      return nullptr;
     }
 
-    const BufferDesc buffer_desc{
-        .size_bytes = g_staging_buffer_size = size,
-        .usage = EBufferUsage::TransferSrc,
-        .cpu_visible = true,
-    };
-    AU_TRY_DISCARD(ghi::create_buffers(device, span_from({buffer_desc}), span_from({&g_staging_buffer})));
+    // A staging buffer with room for `size` bytes.
+    auto staging_buffer_for(Device device, usize size) -> Result<Buffer>
+    {
+      Helpers *const helpers = find_helpers(device);
+      if (!helpers)
+        return fail("call ghi::utils::initialize for this device first");
 
-    return {};
-  }
+      if (helpers->staging_buffer && helpers->staging_buffer_size >= size)
+        return helpers->staging_buffer;
+
+      Buffer larger{};
+      const BufferDesc buffer_desc{
+          .size_bytes = size,
+          .usage = EBufferUsage::TransferSrc,
+          .cpu_visible = true,
+      };
+      AU_TRY_DISCARD(ghi::create_buffers(device, span_from({buffer_desc}), span_from({&larger})));
+
+      if (helpers->staging_buffer)
+        ghi::destroy_buffers(device, span_from({helpers->staging_buffer}));
+      helpers->staging_buffer = larger;
+      helpers->staging_buffer_size = size;
+      return larger;
+    }
+  } // namespace
 
   auto initialize(Device device) -> Result<void>
   {
-#if defined(IAGHI_HAS_GLSLANG)
-    glslang::InitializeProcess();
-#endif
+    if (find_helpers(device))
+      return fail("ghi::utils::initialize was already called for this device");
 
-    BufferDesc buffer_desc{
-        .size_bytes = g_staging_buffer_size,
-        .usage = EBufferUsage::TransferSrc,
-        .cpu_visible = true,
-    };
-    AU_TRY_DISCARD(ghi::create_buffers(device, span_from({buffer_desc}), span_from({&g_staging_buffer})));
+#if defined(IAGHI_HAS_GLSLANG)
+    glslang::InitializeProcess(); // counts its calls
+#endif
+    g_helpers.push_back(Helpers{.device = device});
+
+    AU_TRY_DISCARD(staging_buffer_for(device, FIRST_STAGING_BUFFER_SIZE));
 
     ghi::SamplerDesc sampler_desc{
         .linear_filter = false,
         .repeat_uv = true,
     };
-    AU_TRY_DISCARD(ghi::create_samplers(device, span_from({sampler_desc}), span_from({&g_default_sampler})));
+    AU_TRY_DISCARD(
+        ghi::create_samplers(device, span_from({sampler_desc}), span_from({&find_helpers(device)->default_sampler})));
 
     { // Default Image
       const u32 width = 32;
@@ -114,7 +140,7 @@ namespace ghi::utils
       }
 
       AU_TRY_VAR(img, create_image_from_rgba(device, width, height, rgba_data.data(), EFormat::R8G8B8A8Unorm));
-      g_default_image = img;
+      find_helpers(device)->default_image = img;
     }
 
     return {};
@@ -122,12 +148,17 @@ namespace ghi::utils
 
   auto shutdown(Device device) -> void
   {
-    ghi::destroy_images(device, span_from({g_default_image}));
-    ghi::destroy_samplers(device, span_from({g_default_sampler}));
+    Helpers *const helpers = find_helpers(device);
+    if (!helpers)
+      return;
 
-    ghi::destroy_buffers(device, span_from({g_staging_buffer}));
-    g_staging_buffer = nullptr;
-    g_staging_buffer_size = 0;
+    if (helpers->default_image)
+      ghi::destroy_images(device, span_from({helpers->default_image}));
+    if (helpers->default_sampler)
+      ghi::destroy_samplers(device, span_from({helpers->default_sampler}));
+    if (helpers->staging_buffer)
+      ghi::destroy_buffers(device, span_from({helpers->staging_buffer}));
+    g_helpers.erase(g_helpers.begin() + (helpers - g_helpers.data()));
 
 #if defined(IAGHI_HAS_GLSLANG)
     glslang::FinalizeProcess();
@@ -137,7 +168,7 @@ namespace ghi::utils
   auto create_device_local_buffer(Device device, EBufferUsage usage, usize size, const void *initial_data,
                                   usize initial_data_size) -> Result<Buffer>
   {
-    AU_TRY_DISCARD(ensure_min_staging_buffer_size(device, initial_data_size));
+    AU_TRY_VAR(staging_buffer, staging_buffer_for(device, initial_data_size));
 
     Buffer buffer;
     BufferDesc buffer_desc{
@@ -150,25 +181,27 @@ namespace ghi::utils
     if (!initial_data)
       return buffer;
 
-    const auto ptr = ghi::map_buffer(device, g_staging_buffer);
+    const auto ptr = ghi::map_buffer(device, staging_buffer);
     memcpy(ptr, initial_data, initial_data_size);
-    ghi::unmap_buffer(device, g_staging_buffer);
+    ghi::unmap_buffer(device, staging_buffer);
 
     AU_TRY_DISCARD(ghi::execute_single_time_commands(device, [&](CommandBuffer cmd) {
-      ghi::cmd_copy_buffer(cmd, g_staging_buffer, buffer, initial_data_size, 0, 0);
+      ghi::cmd_copy_buffer(cmd, staging_buffer, buffer, initial_data_size, 0, 0);
     }));
 
     return buffer;
   }
 
-  auto get_default_image() -> Image
+  auto get_default_image(Device device) -> Image
   {
-    return g_default_image;
+    const Helpers *const helpers = find_helpers(device);
+    return helpers ? helpers->default_image : Image{};
   }
 
-  auto get_default_sampler() -> Sampler
+  auto get_default_sampler(Device device) -> Sampler
   {
-    return g_default_sampler;
+    const Helpers *const helpers = find_helpers(device);
+    return helpers ? helpers->default_sampler : Sampler{};
   }
 
   auto create_image_from_file(Device device, const char *filepath, EFormat format, bool generate_mipmaps)

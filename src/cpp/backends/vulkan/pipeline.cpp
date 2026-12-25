@@ -452,6 +452,9 @@ namespace ghi
 
     for (auto layout : layouts)
     {
+      if (!layout)
+        continue;
+
       const auto layout_impl = reinterpret_cast<VulkanBindingLayout *>(layout);
       layout_impl->destroy(*dev);
       delete layout_impl;
@@ -604,6 +607,9 @@ namespace ghi
     const auto dev = reinterpret_cast<VulkanDevice *>(device);
     for (const auto &shader : shaders)
     {
+      if (!shader)
+        continue;
+
       const auto shader_impl = reinterpret_cast<VulkanShaderModule *>(shader);
       shader_impl->destroy(*dev);
       delete shader_impl;
@@ -626,6 +632,9 @@ namespace ghi
 
   auto VulkanBackend::destroy_pipeline(Device device, Pipeline pipeline) -> void
   {
+    if (!pipeline)
+      return;
+
     const auto dev = reinterpret_cast<VulkanDevice *>(device);
     const auto pipeline_impl = reinterpret_cast<VulkanPipelineBase *>(pipeline);
     if (pipeline_impl->get_bind_point() == VK_PIPELINE_BIND_POINT_GRAPHICS)

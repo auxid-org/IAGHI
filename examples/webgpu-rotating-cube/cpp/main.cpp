@@ -17,15 +17,15 @@
 #include <emscripten.h>
 #include <webgpu/webgpu.h>
 
-#include <glm/glm.hpp>
-#include <glm/gtc/matrix_transform.hpp>
-
 import auxid;
+import iamath;
 import iaghi;
 import iaghi.utils;
 
 namespace ghi
 {
+  using namespace iamath;
+
   constexpr const char *CUBE_SHADER_WGSL = R"wgsl(
 struct Uniforms {
   mvp: mat4x4<f32>,
@@ -65,9 +65,9 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
 
   struct Vertex
   {
-    glm::vec3 pos;
-    glm::vec3 color;
-    glm::vec2 uv;
+    vec3 pos;
+    vec3 color;
+    vec2 uv;
   };
 
   struct AppState
@@ -157,20 +157,25 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     destroy_shaders(device, span_from({vs, fs}));
 
     const BufferDesc ubo_desc{
-        .size_bytes = sizeof(glm::mat4),
+        .size_bytes = sizeof(mat4),
         .usage = EBufferUsage::FrameBoundUniform,
         .cpu_visible = true,
         .debug_name = "mvp_ubo",
     };
     AU_TRY_DISCARD(create_buffers(device, span_from({ubo_desc}), span_from({&g_app.ubo_buffer})));
 
-    AU_TRY_DISCARD(
-        create_descriptor_tables(device, true, g_app.binding_layout, span_from({&g_app.descriptor_table})));
+    AU_TRY_DISCARD(create_descriptor_tables(device, true, g_app.binding_layout, span_from({&g_app.descriptor_table})));
 
     const DescriptorUpdate updates[3] = {
         {.table = g_app.descriptor_table, .binding = 0, .array_element = 0, .buffer = g_app.ubo_buffer},
-        {.table = g_app.descriptor_table, .binding = 1, .array_element = 0, .image = utils::get_default_image()},
-        {.table = g_app.descriptor_table, .binding = 2, .array_element = 0, .sampler = utils::get_default_sampler()},
+        {.table = g_app.descriptor_table,
+         .binding = 1,
+         .array_element = 0,
+         .image = utils::get_default_image(g_app.device)},
+        {.table = g_app.descriptor_table,
+         .binding = 2,
+         .array_element = 0,
+         .sampler = utils::get_default_sampler(g_app.device)},
     };
     update_descriptor_tables(device, Span<const DescriptorUpdate>(updates));
 
@@ -239,16 +244,17 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     get_swapchain_extent(g_app.device, width, height);
 
     g_app.rotation += 0.015f;
-    const glm::mat4 proj = glm::perspective(glm::radians(45.0f), static_cast<f32>(width) / static_cast<f32>(height),
-                                            0.1f, 100.0f);
-    const glm::mat4 view =
-        glm::lookAt(glm::vec3(0.0f, 1.6f, 2.8f), glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
-    const glm::mat4 model = glm::rotate(glm::mat4(1.0f), g_app.rotation, glm::vec3(0.4f, 1.0f, 0.2f));
-    const glm::mat4 mvp = proj * view * model;
+    const mat4 proj = perspective(Angle::from_degrees(45.0f), static_cast<f32>(width) / static_cast<f32>(height), 0.1f,
+                                  100.0f, DepthRange::ZeroToOne)
+                          .value_or(mat4{});
+    const mat4 view = look_at(vec3(0.0f, 1.6f, 2.8f), vec3(0.0f, 0.0f, 0.0f), vec3(0.0f, 1.0f, 0.0f)).value_or(mat4{});
+    const mat4 model =
+        to_mat4(rotation_around(vec3(0.4f, 1.0f, 0.2f), Angle::from_radians(g_app.rotation)).value_or(quat{}));
+    const mat4 mvp = proj * view * model;
 
     if (void *ptr = map_frame_bound_buffer(g_app.device, g_app.ubo_buffer))
     {
-      std::memcpy(ptr, &mvp, sizeof(glm::mat4));
+      std::memcpy(ptr, &mvp, sizeof(mat4));
       unmap_buffer(g_app.device, g_app.ubo_buffer);
     }
 

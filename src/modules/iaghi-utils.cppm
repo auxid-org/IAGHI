@@ -13,7 +13,7 @@ export namespace ghi::utils
   /**
    * @brief Prepares the utils layer: initializes glslang, creates an internal staging buffer, a default sampler,
    *        and a small default checkerboard image used by get_default_image.
-   * @param device Device that will use helper routines until shutdown.
+   * @param device Device that will use helper routines until shutdown. Each device needs its own call.
    * @return Success or error if initialization fails.
    */
   auto initialize(Device device) -> Result<void>;
@@ -61,14 +61,16 @@ export namespace ghi::utils
 
   /**
    * @brief Returns the default 32×32 checkerboard image created in initialize (violet / white tiles).
+   * @param device Device that initialize was called for.
    * @return Cached default image handle (null if initialize was not called successfully).
    */
-  auto get_default_image() -> Image;
+  auto get_default_image(Device device) -> Image;
   /**
    * @brief Returns the default sampler from initialize (nearest filtering, repeat UV).
-   * @return Cached default sampler handle.
+   * @param device Device that initialize was called for.
+   * @return Cached default sampler handle (null if initialize was not called successfully).
    */
-  auto get_default_sampler() -> Sampler;
+  auto get_default_sampler(Device device) -> Sampler;
 
   /**
    * @brief Compiles GLSL source to SPIR-V and creates a shader module for the given stage.

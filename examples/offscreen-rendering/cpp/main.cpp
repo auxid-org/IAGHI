@@ -11,15 +11,17 @@
 #include <vector>
 
 #include <auxid/macros.hpp>
-
-#include <glm/glm.hpp>
+#include <cstddef>
 
 import auxid;
+import iamath;
 import iaghi;
 import iaghi.utils;
 
 namespace ghi
 {
+  using namespace iamath;
+
   const auto VERTEX_SHADER_SRC = R"(
 #version 460
 layout(location = 0) in vec2 inPosition;
@@ -47,8 +49,8 @@ void main()
 
   struct Vertex
   {
-    glm::vec2 pos;
-    glm::vec3 color;
+    vec2 pos;
+    vec3 color;
   };
 
   auto main() -> Result<void>

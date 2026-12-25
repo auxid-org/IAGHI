@@ -8,6 +8,6 @@ set_target_properties(rotating-cube PROPERTIES CXX_SCAN_FOR_MODULES ON)
 
 target_link_libraries(rotating-cube PRIVATE
         IAGHI
-        glm::glm
+        iamath
         SDL3::SDL3
 )

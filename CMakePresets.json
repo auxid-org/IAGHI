@@ -24,15 +24,6 @@
       }
     },
     {
-      "name": "IAGHI-x64-windows-msvc",
-      "displayName": "IAGHI Windows x64 (Ninja MSVC)",
-      "inherits": "x64-windows-msvc",
-      "binaryDir": "${sourceDir}/out/build/${presetName}",
-      "cacheVariables": {
-        "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/libauxid/cmake/toolchains/x64-windows-msvc.cmake"
-      }
-    },
-    {
       "name": "IAGHI-x64-windows-clang",
       "displayName": "IAGHI Windows x64 (Ninja Clang)",
       "inherits": "x64-windows-clang",
@@ -48,33 +39,6 @@
       "binaryDir": "${sourceDir}/out/build/${presetName}",
       "cacheVariables": {
         "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/libauxid/cmake/toolchains/arm64-windows-clang.cmake"
-      }
-    },
-    {
-      "name": "IAGHI-arm64-windows-msvc",
-      "displayName": "IAGHI Windows ARM64 (Ninja MSVC)",
-      "inherits": "arm64-windows-msvc",
-      "binaryDir": "${sourceDir}/out/build/${presetName}",
-      "cacheVariables": {
-        "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/libauxid/cmake/toolchains/arm64-windows-msvc.cmake"
-      }
-    },
-    {
-      "name": "IAGHI-x64-windows",
-      "displayName": "IAGHI Windows x64 (Visual Studio 2026)",
-      "inherits": "x64-windows",
-      "binaryDir": "${sourceDir}/out/build/${presetName}",
-      "cacheVariables": {
-        "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/libauxid/cmake/toolchains/x64-windows-msvc.cmake"
-      }
-    },
-    {
-      "name": "IAGHI-arm64-windows",
-      "displayName": "IAGHI Windows ARM64 (Visual Studio 2026)",
-      "inherits": "arm64-windows",
-      "binaryDir": "${sourceDir}/out/build/${presetName}",
-      "cacheVariables": {
-        "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/libauxid/cmake/toolchains/arm64-windows-msvc.cmake"
       }
     },
     {
@@ -97,28 +61,12 @@
       "configurePreset": "IAGHI-arm64-linux"
     },
     {
-      "name": "IAGHI-x64-windows-msvc",
-      "configurePreset": "IAGHI-x64-windows-msvc"
-    },
-    {
       "name": "IAGHI-x64-windows-clang",
       "configurePreset": "IAGHI-x64-windows-clang"
     },
     {
       "name": "IAGHI-arm64-windows-clang",
       "configurePreset": "IAGHI-arm64-windows-clang"
-    },
-    {
-      "name": "IAGHI-arm64-windows-msvc",
-      "configurePreset": "IAGHI-arm64-windows-msvc"
-    },
-    {
-      "name": "IAGHI-x64-windows",
-      "configurePreset": "IAGHI-x64-windows"
-    },
-    {
-      "name": "IAGHI-arm64-windows",
-      "configurePreset": "IAGHI-arm64-windows"
     },
     {
       "name": "IAGHI-wasm32-emscripten",
@@ -129,14 +77,6 @@
     {
       "name": "IAGHI-x64-linux",
       "configurePreset": "IAGHI-x64-linux",
-      "configuration": "Release",
-      "output": {
-        "outputOnFailure": true
-      }
-    },
-    {
-      "name": "IAGHI-x64-windows",
-      "configurePreset": "IAGHI-x64-windows",
       "configuration": "Release",
       "output": {
         "outputOnFailure": true
