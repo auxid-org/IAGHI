@@ -48,7 +48,7 @@ include(FetchContent)
 
 FetchContent_Declare(
   IAGHI
-  GIT_REPOSITORY https://github.com/auxid-org/IAGHI.git
+  GIT_REPOSITORY https://github.com/auxid-org/iaghi.git
   GIT_TAG        main  # pin a commit
 )
 FetchContent_MakeAvailable(IAGHI)
@@ -207,8 +207,8 @@ The API reference is at [docs.iasoft.dev/iaghi](https://docs.iasoft.dev/iaghi).
 ### Native (Vulkan)
 
 ```bash
-git clone --recursive https://github.com/auxid-org/IAGHI.git
-cd IAGHI
+git clone --recursive https://github.com/auxid-org/iaghi.git
+cd iaghi
 cmake --preset IAGHI-x64-linux
 cmake --build --preset IAGHI-x64-linux --config Release
 ```

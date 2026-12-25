@@ -21,7 +21,7 @@ import iaghi;
 import iaghi.utils; // optional: GLSL compile, staging, default textures
 ```
 
-See the [README](https://github.com/IASoft-PVT-LTD/IAGHI#quick-start) for a complete program.
+See the [README](https://github.com/auxid-org/iaghi#quick-start) for a complete program.
 
 ## Features
 
