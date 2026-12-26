@@ -12,7 +12,6 @@ module;
 #include <functional>
 #include <memory>
 #include <utility>
-#include <variant>
 
 #include <auxid/macros.hpp>
 #include <auxid/validator.hpp>

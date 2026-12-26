@@ -121,7 +121,7 @@ namespace iaghi
   struct Gone
   {
     u64 frame_number{0};
-    std::variant<BufferRecord, ImageRecord, SamplerRecord, ShaderRecord, SharedLayout, TableRecord, PipelineRecord>
+    Variant<BufferRecord, ImageRecord, SamplerRecord, ShaderRecord, SharedLayout, TableRecord, PipelineRecord>
         thing;
   };
 
