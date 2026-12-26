@@ -156,7 +156,10 @@ export namespace iaghi
     Shader fragment_shader{};
     // Of what it draws on. If they are not set, those of the screen.
     Span<const Format> AU_IN(a) color_formats{};
+    // Of the depth image of the pass. It must also be set if there is one and this pipeline has no depth test. If it is
+    // not set, a pipeline for the screen with a depth test gets that of the screen.
     Format depth_format{Format::Undefined};
+    // Also writes to the depth image.
     bool has_depth_test{true};
     CullMode cull_mode{CullMode::Back};
     BlendMode blend_mode{BlendMode::Alpha};
@@ -444,6 +447,8 @@ public:
     [[nodiscard]] auto resize(u32 width, u32 height) -> Result<void>;
     [[nodiscard]] auto screen_size() const -> Size;
     [[nodiscard]] auto screen_format() const -> Format;
+    // Of the depth image that a DepthAttachment without an image means.
+    [[nodiscard]] auto screen_depth_format() const -> Format;
     // How many frames there can be at the same time, and copies of frame-bound things.
     [[nodiscard]] auto frame_count() const -> u32;
     // Gives the last picture, in screen_format() and row by row. `out` needs width * height * 4 bytes. Without a window

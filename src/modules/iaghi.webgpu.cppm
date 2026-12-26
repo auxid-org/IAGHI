@@ -80,6 +80,7 @@ public:
 
     static auto resize_swapchain(Device device, u32 width, u32 height) -> Result<void>;
     static auto get_swapchain_format(Device device) -> Format;
+    static auto get_swapchain_depth_format(Device device) -> Format;
     static auto get_swapchain_extent(Device device, u32 &width, u32 &height) -> void;
     static auto get_swapchain_image_count(Device device) -> u32;
 

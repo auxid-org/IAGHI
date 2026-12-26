@@ -519,6 +519,31 @@ void main()
       AU_TRY_DISCARD(screen.read());
       AU_TRY_DISCARD(expect_pixel(screen.at(0.5f, 0.5f), GREEN, near_first ? "near one first" : "near one last"));
     }
+
+    // One without a test draws over a near one in the same pass, and leaves the depth as it was.
+    desc.has_depth_test = false;
+    desc.depth_format = screen.device().screen_depth_format();
+    const auto untested = AU_TRY(screen.pipeline(VERTEX_COLOR, SHOW_COLOR, desc));
+    const auto middle_buffer = AU_TRY(screen.buffer_with(BufferUsage::Vertex, quad(0.5f, 0, 0, 1, 1)));
+    for (const bool is_covered : {false, true})
+    {
+      AU_TRY_DISCARD(screen.draw(
+          [&](Commands &commands) {
+            const auto draw_quad = [&](Pipeline with, Buffer vertices) {
+              commands.bind_pipeline(with);
+              commands.bind_vertex_buffer(0, vertices);
+              commands.draw(6);
+            };
+            draw_quad(pipeline, is_covered ? far_buffer : near_buffer);
+            draw_quad(untested, is_covered ? near_buffer : far_buffer);
+            if (is_covered)
+              draw_quad(pipeline, middle_buffer);
+          },
+          true));
+      AU_TRY_DISCARD(screen.read());
+      AU_TRY_DISCARD(expect_pixel(screen.at(0.5f, 0.5f), is_covered ? BLUE : RED,
+                                  is_covered ? "it wrote no depth" : "it was not tested"));
+    }
     return {};
   }
 

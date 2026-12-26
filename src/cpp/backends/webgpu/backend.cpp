@@ -427,6 +427,12 @@ namespace iaghi::backend
     return map_wgpu_to_format_enum(dev->m_swapchain.get_color_format());
   }
 
+  auto WebGPUBackend::get_swapchain_depth_format(Device device) -> Format
+  {
+    auto *dev = reinterpret_cast<WebGPUDevice *>(device);
+    return map_wgpu_to_format_enum(dev->m_swapchain.get_depth_format());
+  }
+
   auto WebGPUBackend::get_swapchain_extent(Device device, u32 &width, u32 &height) -> void
   {
     auto *dev = reinterpret_cast<WebGPUDevice *>(device);

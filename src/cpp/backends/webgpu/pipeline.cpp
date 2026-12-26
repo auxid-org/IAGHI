@@ -367,23 +367,19 @@ namespace iaghi::backend
     // Color target formats & blend states
     Vec<WGPUTextureFormat> color_formats;
     WGPUTextureFormat depth_format = WGPUTextureFormat_Undefined;
+    if (desc.depth_target_format != Format::Undefined)
+      depth_format = WebGPUBackend::map_format_enum_to_wgpu(desc.depth_target_format);
 
     if (desc.color_target_formats.empty())
     {
       color_formats.push_back(device.get_swapchain().get_color_format());
-      if (desc.enable_depth_test)
-      {
-        depth_format = (desc.depth_target_format != Format::Undefined)
-                           ? WebGPUBackend::map_format_enum_to_wgpu(desc.depth_target_format)
-                           : device.get_swapchain().get_depth_format();
-      }
+      if (desc.enable_depth_test && desc.depth_target_format == Format::Undefined)
+        depth_format = device.get_swapchain().get_depth_format();
     }
     else
     {
       for (const auto fmt : desc.color_target_formats)
         color_formats.push_back(WebGPUBackend::map_format_enum_to_wgpu(fmt));
-      if (desc.depth_target_format != Format::Undefined)
-        depth_format = WebGPUBackend::map_format_enum_to_wgpu(desc.depth_target_format);
     }
 
     WGPUBlendState blend_state = WGPU_BLEND_STATE_INIT;

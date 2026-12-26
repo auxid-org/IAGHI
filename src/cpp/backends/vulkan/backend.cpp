@@ -448,6 +448,12 @@ namespace iaghi::backend
     return map_vk_to_format_enum(dev->m_swapchain.get_color_format());
   }
 
+  auto VulkanBackend::get_swapchain_depth_format(Device device) -> Format
+  {
+    const auto dev = reinterpret_cast<VulkanDevice *>(device);
+    return map_vk_to_format_enum(dev->m_swapchain.get_depth_format());
+  }
+
   auto VulkanBackend::get_swapchain_extent(Device device, u32 &width, u32 &height) -> void
   {
     const auto dev = reinterpret_cast<VulkanDevice *>(device);

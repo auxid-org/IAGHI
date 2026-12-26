@@ -399,6 +399,7 @@ export namespace iaghi::backend
       BackendT::resize_swapchain(std::declval<Device>(), std::declval<u32>(), std::declval<u32>())
     } -> std::same_as<Result<void>>;
     { BackendT::get_swapchain_format(std::declval<Device>()) } -> std::same_as<Format>;
+    { BackendT::get_swapchain_depth_format(std::declval<Device>()) } -> std::same_as<Format>;
     {
       BackendT::get_swapchain_extent(std::declval<Device>(), std::declval<u32 &>(), std::declval<u32 &>())
     } -> std::same_as<void>;

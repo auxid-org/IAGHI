@@ -302,13 +302,13 @@ namespace iaghi::backend
     color_blending.pAttachments = color_blend_attachments.data();
 
     Vec<VkFormat> color_attachment_formats;
-    VkFormat depth_attachment_format = VK_FORMAT_UNDEFINED;
+    VkFormat depth_attachment_format = VulkanBackend::map_format_enum_to_vk(desc.depth_target_format);
 
     if (desc.color_target_formats.empty())
     {
       color_attachment_formats.push_back(device.get_swapchain().get_color_format());
-      depth_attachment_format =
-          desc.enable_depth_test ? device.get_swapchain().get_depth_format() : VK_FORMAT_UNDEFINED;
+      if (desc.enable_depth_test && desc.depth_target_format == Format::Undefined)
+        depth_attachment_format = device.get_swapchain().get_depth_format();
     }
     else
     {
@@ -316,8 +316,6 @@ namespace iaghi::backend
       {
         color_attachment_formats.push_back(VulkanBackend::map_format_enum_to_vk(format));
       }
-      depth_attachment_format =
-          desc.enable_depth_test ? VulkanBackend::map_format_enum_to_vk(desc.depth_target_format) : VK_FORMAT_UNDEFINED;
     }
 
     VkPipelineRenderingCreateInfo rendering_info{};
@@ -328,8 +326,9 @@ namespace iaghi::backend
 
     VkPipelineDepthStencilStateCreateInfo depth_stencil{};
     depth_stencil.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
-    depth_stencil.depthTestEnable = VK_TRUE;
-    depth_stencil.depthWriteEnable = VK_TRUE;
+    // The pass can have a depth image that this pipeline leaves alone.
+    depth_stencil.depthTestEnable = desc.enable_depth_test ? VK_TRUE : VK_FALSE;
+    depth_stencil.depthWriteEnable = desc.enable_depth_test ? VK_TRUE : VK_FALSE;
     depth_stencil.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
     depth_stencil.depthBoundsTestEnable = VK_FALSE;
     depth_stencil.stencilTestEnable = VK_FALSE;

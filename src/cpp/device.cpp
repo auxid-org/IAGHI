@@ -615,6 +615,11 @@ namespace iaghi
     return ActiveBackend::get_swapchain_format(look_at(m_state).device);
   }
 
+  auto Device::screen_depth_format() const -> Format
+  {
+    return ActiveBackend::get_swapchain_depth_format(look_at(m_state).device);
+  }
+
   auto Device::frame_count() const -> u32
   {
     return ActiveBackend::get_swapchain_image_count(look_at(m_state).device);
