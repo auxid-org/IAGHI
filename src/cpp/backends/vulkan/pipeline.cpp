@@ -17,6 +17,7 @@ module;
 #include <volk.h>
 
 #include <auxid/macros.hpp>
+#include <auxid/validator.hpp>
 
 import auxid;
 
@@ -28,16 +29,15 @@ import auxid;
 import iaghi.types;
 import iaghi.backend;
 
+AU_PROFILE(trusted, "it calls the C functions of Vulkan, and only Device and Commands use it, which check first");
+
 namespace iaghi::backend
 {
   using namespace au;
-  auto map_vertex_bindings_vk(const VertexBinding *bindings, u32 count) -> Vec<VkVertexInputBindingDescription>
+  auto map_vertex_bindings_vk(Span<const VertexBinding> bindings) -> Vec<VkVertexInputBindingDescription>
   {
-    if (!bindings || count == 0)
-      return Vec<VkVertexInputBindingDescription>();
-
-    Vec<VkVertexInputBindingDescription> result(count);
-    for (u32 i = 0; i < count; ++i)
+    Vec<VkVertexInputBindingDescription> result(bindings.size());
+    for (usize i = 0; i < bindings.size(); ++i)
     {
       result[i].binding = bindings[i].binding;
       result[i].stride = bindings[i].stride;
@@ -46,14 +46,10 @@ namespace iaghi::backend
     return result;
   }
 
-  auto map_vertex_attributes_vk(const VertexAttribute *attributes, u32 count)
-      -> Vec<VkVertexInputAttributeDescription>
+  auto map_vertex_attributes_vk(Span<const VertexAttribute> attributes) -> Vec<VkVertexInputAttributeDescription>
   {
-    if (!attributes || count == 0)
-      return Vec<VkVertexInputAttributeDescription>();
-
-    Vec<VkVertexInputAttributeDescription> result(count);
-    for (u32 i = 0; i < count; ++i)
+    Vec<VkVertexInputAttributeDescription> result(attributes.size());
+    for (usize i = 0; i < attributes.size(); ++i)
     {
       result[i].location = attributes[i].location;
       result[i].binding = attributes[i].binding;
@@ -223,7 +219,7 @@ namespace iaghi::backend
   auto VulkanGraphicsPipeline::create(VulkanDevice &device, const GraphicsPipelineDesc &desc)
       -> Result<VulkanGraphicsPipeline *>
   {
-    auto owner = std::unique_ptr<VulkanGraphicsPipeline>(new VulkanGraphicsPipeline());
+    auto owner = make_box<VulkanGraphicsPipeline>();
     auto *const result = owner.get();
 
     result->m_device = &device;
@@ -259,8 +255,8 @@ namespace iaghi::backend
     dynamic_state.dynamicStateCount = static_cast<u32>(dynamic_states.size());
     dynamic_state.pDynamicStates = dynamic_states.data();
 
-    auto vertex_bindings = map_vertex_bindings_vk(desc.vertex_bindings.data(), desc.vertex_bindings.size());
-    auto vertex_attributes = map_vertex_attributes_vk(desc.vertex_attributes.data(), desc.vertex_attributes.size());
+    auto vertex_bindings = map_vertex_bindings_vk(desc.vertex_bindings);
+    auto vertex_attributes = map_vertex_attributes_vk(desc.vertex_attributes);
 
     VkPipelineVertexInputStateCreateInfo vertex_input_info{};
     vertex_input_info.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
@@ -289,8 +285,10 @@ namespace iaghi::backend
     rasterizer.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
     rasterizer.depthBiasEnable = VK_FALSE;
 
-    VkPipelineMultisampleStateCreateInfo multisampling{};
-    multisampling.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
+    VkPipelineMultisampleStateCreateInfo multisampling{
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
+        .rasterizationSamples = VK_SAMPLE_COUNT_1_BIT,
+    };
     multisampling.sampleShadingEnable = VK_FALSE;
     multisampling.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
 
@@ -381,7 +379,7 @@ namespace iaghi::backend
   auto VulkanComputePipeline::create(VulkanDevice &device, const ComputePipelineDesc &desc)
       -> Result<VulkanComputePipeline *>
   {
-    auto owner = std::unique_ptr<VulkanComputePipeline>(new VulkanComputePipeline());
+    auto owner = make_box<VulkanComputePipeline>();
     auto *const result = owner.get();
 
     result->m_device = &device;
@@ -451,12 +449,12 @@ namespace iaghi::backend
         {
           const auto layout_impl = reinterpret_cast<VulkanBindingLayout *>(*out_layouts[j]);
           layout_impl->destroy(*dev);
-          delete layout_impl;
-          *out_layouts[j] = nullptr;
+          drop(layout_impl);
+          *out_layouts[j] = {};
         }
         return au::fail(layout_res.error());
       }
-      *out_layouts[i++] = reinterpret_cast<BindingLayout>(new VulkanBindingLayout(std::move(layout_res.unwrap())));
+      *out_layouts[i++] = to_handle<BindingLayout>(keep(std::move(layout_res.unwrap())));
     }
 
     return {};
@@ -468,12 +466,12 @@ namespace iaghi::backend
 
     for (auto layout : layouts)
     {
-      if (!layout)
+      if (is_null(layout))
         continue;
 
       const auto layout_impl = reinterpret_cast<VulkanBindingLayout *>(layout);
       layout_impl->destroy(*dev);
-      delete layout_impl;
+      drop(layout_impl);
     }
   }
 
@@ -492,12 +490,12 @@ namespace iaghi::backend
         {
           const auto table_impl = reinterpret_cast<VulkanDescriptorTable *>(*out_tables[j]);
           table_impl->destroy(*dev);
-          delete table_impl;
-          *out_tables[j] = nullptr;
+          drop(table_impl);
+          *out_tables[j] = {};
         }
         return au::fail(table_res.error());
       }
-      *out_tables[i] = reinterpret_cast<DescriptorTable>(new VulkanDescriptorTable(std::move(table_res.unwrap())));
+      *out_tables[i] = to_handle<DescriptorTable>(keep(std::move(table_res.unwrap())));
     }
 
     return {};
@@ -505,11 +503,11 @@ namespace iaghi::backend
 
   auto VulkanBackend::destroy_descriptor_table(Device device, DescriptorTable table) -> void
   {
-    if (!table)
+    if (is_null(table))
       return;
     const auto table_impl = reinterpret_cast<VulkanDescriptorTable *>(table);
     table_impl->destroy(*reinterpret_cast<VulkanDevice *>(device));
-    delete table_impl;
+    drop(table_impl);
   }
 
   auto VulkanBackend::update_descriptor_tables(Device device, Span<const DescriptorUpdate> updates) -> void
@@ -539,7 +537,7 @@ namespace iaghi::backend
       VkDescriptorBufferInfo buffer_info{};
       VkDescriptorImageInfo image_info{};
 
-      if (update.buffer)
+      if (!is_null(update.buffer))
       {
         write.pBufferInfo = &buffer_info;
 
@@ -567,14 +565,14 @@ namespace iaghi::backend
         buffer_info.offset = update.buffer_offset;
         buffer_info.range = (update.buffer_range == 0) ? VK_WHOLE_SIZE : update.buffer_range;
       }
-      else if (update.image)
+      else if (!is_null(update.image))
       {
         write.pImageInfo = &image_info;
 
         const auto image_impl = reinterpret_cast<VulkanImage *>(update.image);
 
         VkSampler sampler = VK_NULL_HANDLE;
-        if (update.sampler)
+        if (!is_null(update.sampler))
           sampler = reinterpret_cast<VkSampler>(update.sampler);
 
         image_info.imageView = image_impl->get_view();
@@ -590,7 +588,7 @@ namespace iaghi::backend
           image_info.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
         }
       }
-      else if (update.sampler)
+      else if (!is_null(update.sampler))
       {
         write.pImageInfo = &image_info;
         image_info.sampler = reinterpret_cast<VkSampler>(update.sampler);
@@ -614,7 +612,7 @@ namespace iaghi::backend
     AU_TRY_VAR(shader,
                VulkanShaderModule::create(*dev, Span<const u32>(static_cast<const u32 *>(spirv_code), size >> 2),
                                           static_cast<VkShaderStageFlagBits>(map_shader_stage_enum_to_vk(stage))));
-    return reinterpret_cast<Shader>(new VulkanShaderModule(std::move(shader)));
+    return to_handle<Shader>(keep(std::move(shader)));
   }
 
   auto VulkanBackend::create_shader_from_wgsl(Device device, StringView wgsl_code, ShaderStage stage,
@@ -632,12 +630,12 @@ namespace iaghi::backend
     const auto dev = reinterpret_cast<VulkanDevice *>(device);
     for (const auto &shader : shaders)
     {
-      if (!shader)
+      if (is_null(shader))
         continue;
 
       const auto shader_impl = reinterpret_cast<VulkanShaderModule *>(shader);
       shader_impl->destroy(*dev);
-      delete shader_impl;
+      drop(shader_impl);
     }
   }
 
@@ -645,19 +643,19 @@ namespace iaghi::backend
   {
     const auto dev = reinterpret_cast<VulkanDevice *>(device);
     AU_TRY_VAR(pipeline, VulkanGraphicsPipeline::create(*dev, desc));
-    return reinterpret_cast<Pipeline>(pipeline);
+    return to_handle<Pipeline>(pipeline);
   }
 
   auto VulkanBackend::create_compute_pipeline(Device device, const ComputePipelineDesc &desc) -> Result<Pipeline>
   {
     const auto dev = reinterpret_cast<VulkanDevice *>(device);
     AU_TRY_VAR(pipeline, VulkanComputePipeline::create(*dev, desc));
-    return reinterpret_cast<Pipeline>(pipeline);
+    return to_handle<Pipeline>(pipeline);
   }
 
   auto VulkanBackend::destroy_pipeline(Device device, Pipeline pipeline) -> void
   {
-    if (!pipeline)
+    if (is_null(pipeline))
       return;
 
     const auto dev = reinterpret_cast<VulkanDevice *>(device);
@@ -666,13 +664,13 @@ namespace iaghi::backend
     {
       const auto gfx = static_cast<VulkanGraphicsPipeline *>(pipeline_impl);
       gfx->destroy(*dev);
-      delete gfx;
+      drop(gfx);
     }
     else if (pipeline_impl->get_bind_point() == VK_PIPELINE_BIND_POINT_COMPUTE)
     {
       const auto comp = static_cast<VulkanComputePipeline *>(pipeline_impl);
       comp->destroy(*dev);
-      delete comp;
+      drop(comp);
     }
   }
 } // namespace iaghi::backend

@@ -9,6 +9,10 @@
 
 #pragma once
 
+#include <auxid/validator.hpp>
+
+AU_PROFILE(trusted, "only the backend for WebGPU uses it, with texts that are written there");
+
 namespace iaghi::backend
 {
   [[nodiscard]] inline auto wgpu_sv(const char *s) noexcept -> WGPUStringView

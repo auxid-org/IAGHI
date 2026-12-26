@@ -7,6 +7,10 @@
 // A copy of this license is included in the LICENSE file at the root of this project,
 // and is also available at <https://www.apache.org/licenses/LICENSE-2.0>.
 
+module;
+
+#include <auxid/validator.hpp>
+
 export module iaghi.types;
 
 import auxid;
@@ -253,27 +257,60 @@ export namespace iaghi
   }
 
   /**
-   * @brief Returns true if the format is a block-compressed (BC) format.
-   * @param format Format to test.
+   * @brief Returns compressed block size in bytes (8 or 16 for BC formats; 0 if not compressed).
+   * @param format Format to query.
    */
-  [[nodiscard]] constexpr auto is_compressed_format(Format format) -> bool
+  [[nodiscard]] constexpr auto get_compressed_format_block_size(Format format) -> u32
   {
+    AU_EXAMPLE(get_compressed_format_block_size(Format::Bc1RgbUnormBlock) == 8);
+    AU_EXAMPLE(get_compressed_format_block_size(Format::Bc5UnormBlock) == 16);
+    AU_EXAMPLE(get_compressed_format_block_size(Format::R8Unorm) == 0);
     switch (format)
     {
     case Format::Bc1RgbUnormBlock:
     case Format::Bc1RgbSrgbBlock:
     case Format::Bc1RgbaUnormBlock:
     case Format::Bc1RgbaSrgbBlock:
+      return 8;
+
     case Format::Bc2UnormBlock:
     case Format::Bc2SrgbBlock:
     case Format::Bc3UnormBlock:
     case Format::Bc3SrgbBlock:
     case Format::Bc5UnormBlock:
     case Format::Bc5SnormBlock:
-      return true;
-    default:
-      return false;
+      return 16;
+
+    case Format::Undefined:
+    case Format::R8Unorm:
+    case Format::R8G8B8A8Unorm:
+    case Format::R8G8B8A8Srgb:
+    case Format::B8G8R8A8Srgb:
+    case Format::B8G8R8A8Unorm:
+    case Format::R32Uint:
+    case Format::R32Float:
+    case Format::R32G32Float:
+    case Format::R32G32B32Float:
+    case Format::R32G32B32A32Float:
+    case Format::D16Unorm:
+    case Format::D16UnormS8Uint:
+    case Format::D24UnormS8Uint:
+    case Format::D32Sfloat:
+    case Format::D32SfloatS8Uint:
+      return 0;
     }
+    return 0;
+  }
+
+  /**
+   * @brief Returns true if the format is a block-compressed (BC) format.
+   * @param format Format to test.
+   */
+  [[nodiscard]] constexpr auto is_compressed_format(Format format) -> bool
+  {
+    AU_EXAMPLE(is_compressed_format(Format::Bc3SrgbBlock));
+    AU_EXAMPLE(!is_compressed_format(Format::R8G8B8A8Srgb));
+    return get_compressed_format_block_size(format) != 0;
   }
 
   /**
@@ -282,6 +319,9 @@ export namespace iaghi
    */
   [[nodiscard]] constexpr auto get_format_byte_size(Format format) -> u32
   {
+    AU_EXAMPLE(get_format_byte_size(Format::R8G8B8A8Srgb) == 4);
+    AU_EXAMPLE(get_format_byte_size(Format::R32G32B32Float) == 12);
+    AU_EXAMPLE(get_format_byte_size(Format::Bc1RgbUnormBlock) == 0);
     switch (format)
     {
     case Format::R8Unorm:
@@ -327,36 +367,17 @@ export namespace iaghi
       return 0;
 
     case Format::Undefined:
-    default:
       return 0;
     }
-  }
-
-  /**
-   * @brief Returns compressed block size in bytes (8 or 16 for BC formats; 0 if not compressed).
-   * @param format Format to query.
-   */
-  [[nodiscard]] constexpr auto get_compressed_format_block_size(Format format) -> u32
-  {
-    if (!is_compressed_format(format))
-      return 0;
-
-    switch (format)
-    {
-    case Format::Bc1RgbUnormBlock:
-    case Format::Bc1RgbaUnormBlock:
-    case Format::Bc1RgbSrgbBlock:
-    case Format::Bc1RgbaSrgbBlock:
-      return 8;
-
-    default:
-      return 16;
-    }
+    return 0;
   }
 
   // How many mip levels an image of this size can have, down to one texel.
   [[nodiscard]] constexpr auto mip_level_count_of(u32 width, u32 height, u32 depth = 1) -> u32
   {
+    AU_EXAMPLE(mip_level_count_of(1, 1) == 1);
+    AU_EXAMPLE(mip_level_count_of(800, 600) == 10);
+    AU_EXAMPLE(mip_level_count_of(1, 1, 256) == 9);
     u32 largest = width > height ? width : height;
     largest = largest > depth ? largest : depth;
     u32 count = 1;

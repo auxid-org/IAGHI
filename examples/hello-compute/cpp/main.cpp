@@ -95,7 +95,7 @@ void main()
   }
 } // namespace
 
-int main()
+auto main() -> int
 {
   const auxid::MainThreadGuard guard;
 

@@ -110,7 +110,8 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
 
     const BindingLayout layouts[] = {layout};
     const VertexBinding vertex_bindings[] = {{.binding = 0, .stride = sizeof(Vertex)}};
-    const VertexAttribute vertex_attributes[] = {
+    // SAFETY: offsetof only asks where a member is.
+    AU_UNSAFE const VertexAttribute vertex_attributes[] = {
         {.location = 0, .binding = 0, .format = Format::R32G32B32Float, .offset = offsetof(Vertex, position)},
         {.location = 1, .binding = 0, .format = Format::R32G32B32Float, .offset = offsetof(Vertex, color)},
         {.location = 2, .binding = 0, .format = Format::R32G32Float, .offset = offsetof(Vertex, uv)},
@@ -247,7 +248,7 @@ extern "C"
   }
 }
 
-int main()
+auto main() -> int
 {
   auxid::initialize_main_thread();
 
@@ -256,8 +257,7 @@ int main()
       .has_validation = true,
       .width = 800,
       .height = 600,
-      .create_surface = create_canvas_surface,
-      .surface_user_data = const_cast<char *>("#canvas"),
+      .surface = {.create = create_canvas_surface, .user_data = const_cast<char *>("#canvas")},
   };
   Device::create_async(options, [](Result<Device> device) {
     if (device.is_err())

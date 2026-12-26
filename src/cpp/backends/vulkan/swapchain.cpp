@@ -15,6 +15,7 @@ module;
 #include <volk.h>
 
 #include <auxid/macros.hpp>
+#include <auxid/validator.hpp>
 
 import auxid;
 
@@ -25,6 +26,8 @@ module iaghi.vulkan;
 import auxid;
 import iaghi.types;
 import iaghi.backend;
+
+AU_PROFILE(trusted, "it calls the C functions of Vulkan, and only Device and Commands use it, which check first");
 
 namespace iaghi::backend
 {
@@ -203,7 +206,10 @@ namespace iaghi::backend
     m_extent.width = std::min(std::max(m_extent.width, m_min_extent.width), m_max_extent.width);
     m_extent.height = std::min(std::max(m_extent.height, m_min_extent.height), m_max_extent.height);
 
-    VkSwapchainCreateInfoKHR create_info{};
+    VkSwapchainCreateInfoKHR create_info{
+        .preTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR,
+        .compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR,
+    };
     if (device.m_surface != VK_NULL_HANDLE)
     {
       create_info.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
@@ -289,13 +295,13 @@ namespace iaghi::backend
     for (i32 i = 0; i < m_buffer_count; i++)
     {
       depth_barriers.push_back(ImageBarrier{
-          .image = reinterpret_cast<Image>(&m_frames[i].depth_image),
+          .image = to_handle<Image>(&m_frames[i].depth_image),
           .old_state = ResourceState::Undefined,
           .new_state = ResourceState::DepthTarget,
       });
     }
     AU_TRY_DISCARD(device.execute_single_time_commands([&](VkCommandBuffer cmd) {
-      VulkanBackend::cmd_pipeline_barrier(reinterpret_cast<CommandBuffer>(cmd), {}, depth_barriers);
+      VulkanBackend::cmd_pipeline_barrier(to_handle<CommandBuffer>(cmd), {}, depth_barriers);
     }));
 
     logger.info("recreated swapchain ({}x{}x{})", m_extent.width, m_extent.height, create_info.minImageCount);

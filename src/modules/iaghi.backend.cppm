@@ -10,57 +10,64 @@
 module;
 
 #include <concepts>
+#include <cstdint>
 #include <functional>
-#include <initializer_list>
+#include <type_traits>
 #include <utility>
+
+#include <auxid/macros.hpp>
+#include <auxid/validator.hpp>
 
 export module iaghi.backend;
 
 import auxid;
 export import iaghi.types;
 
+AU_PROFILE(trusted, "only the backends and gpu.hpp use the pointers in these structs, and only during one call");
+
 export namespace iaghi::backend
 {
   using namespace au;
 
-  template<typename T>
-  [[nodiscard]] inline constexpr auto span_from(std::initializer_list<T> items) noexcept -> Span<const T>
-  {
-    return Span<const T>(items.begin(), static_cast<usize>(items.size()));
-  }
-
   // What the backends work with. The device in front of them turns ids into these handles.
 
-  /** @cond INTERNAL */
-  struct Device_T;
-  struct Buffer_T;
-  struct Image_T;
-  struct Sampler_T;
-  struct Shader_T;
-  struct Pipeline_T;
-  struct BindingLayout_T;
-  struct DescriptorTable_T;
-  struct CommandBuffer_T;
-  /** @endcond */
+  // They are the addresses of what a backend keeps, as numbers, so that nobody else can follow them. 0 is none.
 
-  /** @brief Opaque handle to a graphics device and swapchain (or offscreen context). */
-  using Device = Device_T *;
-  /** @brief Opaque handle to a GPU buffer. */
-  using Buffer = Buffer_T *;
-  /** @brief Opaque handle to a GPU image (texture). */
-  using Image = Image_T *;
-  /** @brief Opaque handle to a sampler state object. */
-  using Sampler = Sampler_T *;
-  /** @brief Opaque handle to a SPIR-V shader module. */
-  using Shader = Shader_T *;
-  /** @brief Opaque handle to a graphics or compute pipeline. */
-  using Pipeline = Pipeline_T *;
-  /** @brief Opaque handle to a descriptor binding layout. */
-  using BindingLayout = BindingLayout_T *;
-  /** @brief Opaque handle to a descriptor table (set instance). */
-  using DescriptorTable = DescriptorTable_T *;
-  /** @brief Opaque handle to a command buffer for one frame of recording. */
-  using CommandBuffer = CommandBuffer_T *;
+  enum class Device : std::uintptr_t {};
+  enum class Buffer : std::uintptr_t {};
+  enum class Image : std::uintptr_t {};
+  enum class Sampler : std::uintptr_t {};
+  enum class Shader : std::uintptr_t {};
+  enum class Pipeline : std::uintptr_t {};
+  enum class BindingLayout : std::uintptr_t {};
+  enum class DescriptorTable : std::uintptr_t {};
+  enum class CommandBuffer : std::uintptr_t {};
+
+  template<typename Handle>
+    requires std::is_enum_v<Handle>
+  [[nodiscard]] constexpr auto is_null(Handle handle) -> bool
+  {
+    return handle == Handle{};
+  }
+
+  // The way back is a reinterpret_cast.
+  template<typename Handle>
+    requires std::is_enum_v<Handle>
+  [[nodiscard]] auto to_handle(const void *address) -> Handle
+  {
+    return static_cast<Handle>(reinterpret_cast<std::uintptr_t>(address));
+  }
+
+  // What a backend keeps behind a handle, until drop().
+  template<typename T> [[nodiscard]] auto keep(T value) -> T *
+  {
+    return make_box<T>(std::move(value)).release();
+  }
+
+  template<typename T> AU_NEEDS_TRUSTED("it is from keep(), and nobody uses it any more") auto drop(T *kept) -> void
+  {
+    const Box<T> owner(kept);
+  }
 
   // -----------------------------------------------------------------------------
   // Callbacks
@@ -87,9 +94,9 @@ export namespace iaghi::backend
    * @param surface_creation_callback The callback to create a surface. if `nullptr`, then will be rendered off-screen.
    * @param surface_creation_callback_user_data The user data for the surface creation callback.
    */
-  struct InitInfo
+  struct AU_LIFETIME(a) InitInfo
   {
-    const char *app_name;
+    const char *AU_IN(a) app_name;
     u8 validation_enabled;
     u32 surface_width;
     u32 surface_height;
@@ -109,12 +116,12 @@ export namespace iaghi::backend
    * @param cpu_visible Non-zero if the buffer should be mappable for CPU access.
    * @param debug_name Optional debug label for tools and validation layers.
    */
-  struct BufferDesc
+  struct AU_LIFETIME(a) BufferDesc
   {
     u64 size_bytes;
     BufferUsage usage;
     u8 cpu_visible;
-    const char *debug_name;
+    const char *AU_IN(a) debug_name;
   };
 
   /**
@@ -128,7 +135,7 @@ export namespace iaghi::backend
    * @param type Dimensionality and layout (2D, 3D, cube, array).
    * @param debug_name Optional debug label for tools and validation layers.
    */
-  struct ImageDesc
+  struct AU_LIFETIME(a) ImageDesc
   {
     u32 width{1};
     u32 height{1};
@@ -138,7 +145,7 @@ export namespace iaghi::backend
     u32 array_layers{1};
     ImageType type{ImageType::Image2D};
     ImageUsage usage{ImageUsage::Sampled | ImageUsage::TransferDst | ImageUsage::TransferSrc};
-    const char *debug_name;
+    const char *AU_IN(a) debug_name;
   };
 
   /**
@@ -147,11 +154,11 @@ export namespace iaghi::backend
    * @param repeat_uv Non-zero to repeat UVs; zero for clamp-to-edge.
    * @param debug_name Optional debug label for tools and validation layers.
    */
-  struct SamplerDesc
+  struct AU_LIFETIME(a) SamplerDesc
   {
     u8 linear_filter; // TRUE = Linear, FALSE = Nearest
     u8 repeat_uv;     // TRUE = Repeat, FALSE = Clamp to Edge
-    const char *debug_name;
+    const char *AU_IN(a) debug_name;
   };
 
   /**
@@ -195,13 +202,13 @@ export namespace iaghi::backend
    * @param vertex_attributes Vertex attribute layout.
    * @param push_constant_ranges Push constant ranges declared by the pipeline layout.
    */
-  struct GraphicsPipelineDesc
+  struct AU_LIFETIME(a) GraphicsPipelineDesc
   {
     Shader vertex_shader;
     Shader fragment_shader;
 
     Format depth_target_format{Format::Undefined};
-    Span<const Format> color_target_formats{};
+    Span<const Format> AU_IN(a) color_target_formats{};
 
     bool enable_depth_test{true};
     CullMode cull_mode{CullMode::Back};
@@ -209,10 +216,10 @@ export namespace iaghi::backend
     PolygonMode polygon_mode{PolygonMode::Fill};
     PrimitiveType primitive_type{PrimitiveType::TriangleList};
 
-    Span<const BindingLayout> binding_layouts;
-    Span<const VertexBinding> vertex_bindings;
-    Span<const VertexAttribute> vertex_attributes;
-    Span<const PushConstantRange> push_constant_ranges;
+    Span<const BindingLayout> AU_IN(a) binding_layouts;
+    Span<const VertexBinding> AU_IN(a) vertex_bindings;
+    Span<const VertexAttribute> AU_IN(a) vertex_attributes;
+    Span<const PushConstantRange> AU_IN(a) push_constant_ranges;
   };
 
   /**
@@ -220,12 +227,12 @@ export namespace iaghi::backend
    * @param compute_shader Compute stage SPIR-V module handle.
    * @param binding_layouts Descriptor set layouts used by the pipeline.
    */
-  struct ComputePipelineDesc
+  struct AU_LIFETIME(a) ComputePipelineDesc
   {
     Shader compute_shader;
 
-    Span<const BindingLayout> binding_layouts;
-    Span<const PushConstantRange> push_constant_ranges;
+    Span<const BindingLayout> AU_IN(a) binding_layouts;
+    Span<const PushConstantRange> AU_IN(a) push_constant_ranges;
   };
 
   /**
@@ -267,12 +274,12 @@ export namespace iaghi::backend
    * @param color_attachments Color attachments to render to.
    * @param depth_attachment Depth attachment to render to (optional).
    */
-  struct RenderingInfo
+  struct AU_LIFETIME(a) RenderingInfo
   {
     u32 width;
     u32 height;
-    Span<const ColorAttachment> color_attachments;
-    const DepthAttachment *depth_attachment;
+    Span<const ColorAttachment> AU_IN(a) color_attachments;
+    const DepthAttachment *AU_IN(a) depth_attachment;
   };
 
   /**

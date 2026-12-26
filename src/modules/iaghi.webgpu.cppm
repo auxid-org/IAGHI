@@ -15,12 +15,15 @@ module;
 #include <webgpu/webgpu.h>
 
 #include <auxid/macros.hpp>
+#include <auxid/validator.hpp>
 
 export module iaghi.webgpu;
 
 import auxid;
 import iaghi.backend;
 export import iaghi.types;
+
+AU_PROFILE(trusted, "it calls the C functions of WebGPU, and only Device and Commands use it, which check first");
 
 export namespace iaghi::backend
 {
@@ -142,7 +145,7 @@ public:
     static auto map_blend_mode_to_wgpu(BlendMode mode, WGPUBlendState &out_state) -> bool;
   };
 
-  class WebGPUImage
+  class AU_TRUSTED("it owns what it points to, or belongs to the device") WebGPUImage
   {
 public:
     static auto create(WGPUDevice device, WGPUTextureFormat format, WGPUExtent3D extent, WGPUTextureUsage usage,
@@ -201,7 +204,7 @@ private:
     ImageType m_type{ImageType::Image2D};
   };
 
-  class WebGPUSwapchain
+  class AU_TRUSTED("it owns what it points to, or belongs to the device") WebGPUSwapchain
   {
 public:
     static auto create(WebGPUDevice &device, u32 width, u32 height) -> Result<WebGPUSwapchain>;
@@ -273,7 +276,7 @@ private:
     friend class WebGPUBackend;
   };
 
-  struct WebGPUCommandBuffer
+  struct AU_TRUSTED("it owns what it points to, or belongs to the device") WebGPUCommandBuffer
   {
     WebGPUDevice *device{nullptr};
     WGPUCommandEncoder encoder{nullptr};
@@ -288,7 +291,7 @@ private:
     auto finish_and_release() -> WGPUCommandBuffer;
   };
 
-  class WebGPUDevice
+  class AU_TRUSTED("it owns what it points to, or belongs to the device") WebGPUDevice
   {
 public:
     static auto create(const InitInfo &init_info) -> Result<WebGPUDevice *>;
@@ -407,7 +410,7 @@ private:
     friend struct WebGPUAsyncInitContext;
   };
 
-  class WebGPUBuffer
+  class AU_TRUSTED("it owns what it points to, or belongs to the device") WebGPUBuffer
   {
 public:
     explicit WebGPUBuffer(WebGPUDevice &device_ref) : m_device_ref(device_ref)
@@ -476,7 +479,7 @@ private:
     Vec<u8> m_cpu_shadow{};
   };
 
-  struct WebGPUShaderModule
+  struct AU_TRUSTED("it owns what it points to, or belongs to the device") WebGPUShaderModule
   {
     WGPUShaderModule handle{nullptr};
     ShaderStage stage{ShaderStage::Vertex};
@@ -487,7 +490,7 @@ private:
     auto destroy() -> void;
   };
 
-  struct WebGPUBindingLayout
+  struct AU_TRUSTED("it owns what it points to, or belongs to the device") WebGPUBindingLayout
   {
     WGPUBindGroupLayout handle{nullptr};
     Vec<BindingLayoutEntry> entries{};
@@ -497,7 +500,7 @@ private:
     auto destroy() -> void;
   };
 
-  struct WebGPUDescriptorTable
+  struct AU_TRUSTED("it owns what it points to, or belongs to the device") WebGPUDescriptorTable
   {
     struct BoundEntry
     {
@@ -529,7 +532,7 @@ public:
     virtual auto destroy() -> void = 0;
   };
 
-  class WebGPUGraphicsPipeline : public WebGPUPipelineBase
+  class AU_TRUSTED("it owns what it points to, or belongs to the device") WebGPUGraphicsPipeline : public WebGPUPipelineBase
   {
 public:
     static auto create(WebGPUDevice &device, const GraphicsPipelineDesc &desc) -> Result<WebGPUGraphicsPipeline *>;
@@ -556,7 +559,7 @@ private:
     WGPUPipelineLayout m_layout{nullptr};
   };
 
-  class WebGPUComputePipeline : public WebGPUPipelineBase
+  class AU_TRUSTED("it owns what it points to, or belongs to the device") WebGPUComputePipeline : public WebGPUPipelineBase
   {
 public:
     static auto create(WebGPUDevice &device, const ComputePipelineDesc &desc) -> Result<WebGPUComputePipeline *>;

@@ -10,6 +10,7 @@ module;
 #include <vk_mem_alloc.h>
 
 #include <auxid/macros.hpp>
+#include <auxid/validator.hpp>
 
 import auxid;
 export import iaghi.types;
@@ -19,6 +20,8 @@ export import iaghi.types;
 export module iaghi.vulkan;
 
 import iaghi.backend;
+
+AU_PROFILE(trusted, "it calls the C functions of Vulkan, and only Device and Commands use it, which check first");
 
 export namespace iaghi::backend
 {
@@ -137,13 +140,15 @@ public:
     static auto map_blend_mode_to_vk(BlendMode mode) -> VkPipelineColorBlendAttachmentState;
   };
 
-  class VulkanImage
+  class AU_TRUSTED("it owns what it points to, or belongs to the device") VulkanImage
   {
 public:
+    AU_NEEDS_TRUSTED("the device and the allocator are there")
     static auto create(VkDevice device, VmaAllocator allocator, VkFormat format, VkExtent3D extent,
                        VkImageUsageFlags usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
                        VkImageUsageFlags aspect_flags = VK_IMAGE_ASPECT_COLOR_BIT, u32 layer_count = 1,
                        u32 mip_level_count = 1, ImageType type = ImageType::Image2D) -> Result<VulkanImage>;
+    AU_NEEDS_TRUSTED("they are those that made it")
     auto destroy(VkDevice device, VmaAllocator allocator) -> void;
 
     [[nodiscard]] auto get_handle() const -> VkImage
@@ -195,10 +200,10 @@ private:
 
   class VulkanDevice;
 
-  class VulkanSwapchain
+  class AU_TRUSTED("it owns what it points to, or belongs to the device") VulkanSwapchain
   {
 public:
-    struct Frame
+    struct AU_TRUSTED("it owns what it points to, or belongs to the device") Frame
     {
       VkFence in_use_fence;
       VkSemaphore image_available_semaphore;
@@ -301,7 +306,7 @@ private:
     PFN_vkQueuePresentKHR vkQueuePresentKHR{};
   };
 
-  class VulkanDevice
+  class AU_TRUSTED("it owns what it points to, or belongs to the device") VulkanDevice
   {
 public:
     static auto create(const InitInfo &init_info) -> Result<VulkanDevice>;
@@ -396,7 +401,7 @@ private:
 
   class VulkanDevice;
 
-  class VulkanBuffer
+  class AU_TRUSTED("it owns what it points to, or belongs to the device") VulkanBuffer
   {
 public:
     explicit VulkanBuffer(VulkanDevice &device_ref) : m_device_ref(device_ref)
@@ -404,7 +409,7 @@ public:
     }
 
     static auto create(VulkanDevice &device, u64 size, VkBufferUsageFlags usage, bool is_dynamic, bool is_frame_bound,
-                       bool host_visible, const char *debug_name = "<not_set>") -> Result<VulkanBuffer>;
+                       bool host_visible, AU_NULL_TERMINATED const char *debug_name) -> Result<VulkanBuffer>;
 
     auto destroy() -> void;
 
@@ -466,17 +471,17 @@ protected:
 
   class VulkanDevice;
 
-  struct VulkanShaderModule
+  struct AU_TRUSTED("it owns what it points to, or belongs to the device") VulkanShaderModule
   {
     VkShaderModule handle{};
-    VkPipelineShaderStageCreateInfo stage_create_info{};
+    VkPipelineShaderStageCreateInfo stage_create_info{.stage = VK_SHADER_STAGE_VERTEX_BIT};
 
     static auto create(VulkanDevice &device, Span<const u32> spirv_code, VkShaderStageFlagBits stage)
         -> Result<VulkanShaderModule>;
     auto destroy(VulkanDevice &device) -> void;
   };
 
-  struct VulkanBindingLayout
+  struct AU_TRUSTED("it owns what it points to, or belongs to the device") VulkanBindingLayout
   {
     VkDescriptorSetLayout handle{};
     HashMap<u32, VkDescriptorType> binding_types;
@@ -485,7 +490,7 @@ protected:
     auto destroy(VulkanDevice &device) -> void;
   };
 
-  struct VulkanPipelineLayout
+  struct AU_TRUSTED("it owns what it points to, or belongs to the device") VulkanPipelineLayout
   {
     VkPipelineLayout handle{};
     VkShaderStageFlags push_constant_stages{};
@@ -495,12 +500,13 @@ protected:
     auto destroy(VulkanDevice &device) -> void;
   };
 
-  struct VulkanDescriptorTable
+  struct AU_TRUSTED("it owns what it points to, or belongs to the device") VulkanDescriptorTable
   {
     u32 handle_count{0};
     VkDescriptorSet handles[NUM_FRAMES_BUFFERED]{};
     VulkanBindingLayout *layout{nullptr};
 
+    AU_NEEDS_TRUSTED("the layout outlives the table")
     static auto create(VulkanDevice &device, bool is_frame_bound, VulkanBindingLayout *layout)
         -> Result<VulkanDescriptorTable>;
     auto destroy(VulkanDevice &device) -> void;
@@ -520,7 +526,7 @@ public:
     virtual auto get_bind_point() const -> VkPipelineBindPoint = 0;
   };
 
-  class VulkanGraphicsPipeline : public VulkanPipelineBase
+  class AU_TRUSTED("it owns what it points to, or belongs to the device") VulkanGraphicsPipeline : public VulkanPipelineBase
   {
 public:
     static auto create(VulkanDevice &device, const GraphicsPipelineDesc &desc) -> Result<VulkanGraphicsPipeline *>;
@@ -560,7 +566,7 @@ private:
     VulkanPipelineLayout m_layout{};
   };
 
-  class VulkanComputePipeline : public VulkanPipelineBase
+  class AU_TRUSTED("it owns what it points to, or belongs to the device") VulkanComputePipeline : public VulkanPipelineBase
   {
 public:
     static auto create(VulkanDevice &device, const ComputePipelineDesc &desc) -> Result<VulkanComputePipeline *>;

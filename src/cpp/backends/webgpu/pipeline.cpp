@@ -16,6 +16,7 @@ module;
 #include <webgpu/webgpu.h>
 
 #include <auxid/macros.hpp>
+#include <auxid/validator.hpp>
 
 module iaghi.webgpu;
 
@@ -24,6 +25,8 @@ import iaghi.types;
 import iaghi.backend;
 
 #include "../../../internal/webgpu_macros.hpp"
+
+AU_PROFILE(trusted, "it calls the C functions of WebGPU, and only Device and Commands use it, which check first");
 
 namespace iaghi::backend
 {
@@ -296,7 +299,7 @@ namespace iaghi::backend
     if (desc.polygon_mode != PolygonMode::Fill)
       return fail("WebGPU backend only supports PolygonMode::Fill");
 
-    if (!desc.vertex_shader)
+    if (is_null(desc.vertex_shader))
       return fail("WebGPU graphics pipeline requires a vertex shader");
 
     Vec<WGPUBindGroupLayout> bgls;
@@ -443,7 +446,7 @@ namespace iaghi::backend
       return fail("Failed to create WebGPU render pipeline");
     }
 
-    auto *result = new WebGPUGraphicsPipeline();
+    auto *result = make_box<WebGPUGraphicsPipeline>().release();
     result->m_device = &device;
     result->m_handle = pipe;
     result->m_layout = layout;
@@ -470,7 +473,7 @@ namespace iaghi::backend
     if (!desc.push_constant_ranges.empty())
       return fail("WebGPU backend does not support push constants; use FrameBoundUniform or DynamicUniformBuffer");
 
-    if (!desc.compute_shader)
+    if (is_null(desc.compute_shader))
       return fail("WebGPU compute pipeline requires a compute shader");
 
     Vec<WGPUBindGroupLayout> bgls;
@@ -505,7 +508,7 @@ namespace iaghi::backend
       return fail("Failed to create WebGPU compute pipeline");
     }
 
-    auto *result = new WebGPUComputePipeline();
+    auto *result = make_box<WebGPUComputePipeline>().release();
     result->m_device = &device;
     result->m_handle = pipe;
     result->m_layout = layout;
@@ -541,12 +544,12 @@ namespace iaghi::backend
         {
           auto *layout_impl = reinterpret_cast<WebGPUBindingLayout *>(*out_layouts[j]);
           layout_impl->destroy();
-          delete layout_impl;
-          *out_layouts[j] = nullptr;
+          drop(layout_impl);
+          *out_layouts[j] = {};
         }
         return au::fail(layout_res.error());
       }
-      *out_layouts[i++] = reinterpret_cast<BindingLayout>(new WebGPUBindingLayout(std::move(layout_res.unwrap())));
+      *out_layouts[i++] = to_handle<BindingLayout>(keep(std::move(layout_res.unwrap())));
     }
 
     return {};
@@ -558,11 +561,11 @@ namespace iaghi::backend
 
     for (const auto layout : layouts)
     {
-      if (!layout)
+      if (is_null(layout))
         continue;
       auto *layout_impl = reinterpret_cast<WebGPUBindingLayout *>(layout);
       layout_impl->destroy();
-      delete layout_impl;
+      drop(layout_impl);
     }
   }
 
@@ -581,13 +584,13 @@ namespace iaghi::backend
         {
           auto *table_impl = reinterpret_cast<WebGPUDescriptorTable *>(*out_tables[j]);
           table_impl->destroy();
-          *out_tables[j] = nullptr;
+          *out_tables[j] = {};
         }
         return au::fail(table_res.error());
       }
-      auto *allocated = new WebGPUDescriptorTable(std::move(table_res.unwrap()));
+      auto *allocated = keep(std::move(table_res.unwrap()));
       dev->track_descriptor_table(allocated);
-      *out_tables[i] = reinterpret_cast<DescriptorTable>(allocated);
+      *out_tables[i] = to_handle<DescriptorTable>(allocated);
     }
 
     return {};
@@ -595,12 +598,12 @@ namespace iaghi::backend
 
   auto WebGPUBackend::destroy_descriptor_table(Device device, DescriptorTable table) -> void
   {
-    if (!table)
+    if (is_null(table))
       return;
     auto *const table_impl = reinterpret_cast<WebGPUDescriptorTable *>(table);
     reinterpret_cast<WebGPUDevice *>(device)->untrack_descriptor_table(table_impl);
     table_impl->destroy();
-    delete table_impl;
+    drop(table_impl);
   }
 
   auto WebGPUBackend::update_descriptor_tables(Device device, Span<const DescriptorUpdate> updates) -> void
@@ -649,7 +652,7 @@ namespace iaghi::backend
   {
     auto *dev = reinterpret_cast<WebGPUDevice *>(device);
     AU_TRY_VAR(shader, WebGPUShaderModule::create_wgsl(*dev, wgsl_code, stage, entry_point));
-    return reinterpret_cast<Shader>(new WebGPUShaderModule(std::move(shader)));
+    return to_handle<Shader>(keep(std::move(shader)));
   }
 
   auto WebGPUBackend::destroy_shaders(Device device, Span<const Shader> shaders) -> void
@@ -658,11 +661,11 @@ namespace iaghi::backend
 
     for (const auto shader : shaders)
     {
-      if (!shader)
+      if (is_null(shader))
         continue;
       auto *shader_impl = reinterpret_cast<WebGPUShaderModule *>(shader);
       shader_impl->destroy();
-      delete shader_impl;
+      drop(shader_impl);
     }
   }
 
@@ -670,24 +673,28 @@ namespace iaghi::backend
   {
     auto *dev = reinterpret_cast<WebGPUDevice *>(device);
     AU_TRY_VAR(pipeline, WebGPUGraphicsPipeline::create(*dev, desc));
-    return reinterpret_cast<Pipeline>(static_cast<WebGPUPipelineBase *>(pipeline));
+    return to_handle<Pipeline>(static_cast<WebGPUPipelineBase *>(pipeline));
   }
 
   auto WebGPUBackend::create_compute_pipeline(Device device, const ComputePipelineDesc &desc) -> Result<Pipeline>
   {
     auto *dev = reinterpret_cast<WebGPUDevice *>(device);
     AU_TRY_VAR(pipeline, WebGPUComputePipeline::create(*dev, desc));
-    return reinterpret_cast<Pipeline>(static_cast<WebGPUPipelineBase *>(pipeline));
+    return to_handle<Pipeline>(static_cast<WebGPUPipelineBase *>(pipeline));
   }
 
   auto WebGPUBackend::destroy_pipeline(Device device, Pipeline pipeline) -> void
   {
     AU_UNUSED(device);
-    if (!pipeline)
+    if (is_null(pipeline))
       return;
 
     auto *base = reinterpret_cast<WebGPUPipelineBase *>(pipeline);
     base->destroy();
-    delete base;
+    // With its real type, because the size matters.
+    if (base->is_compute())
+      drop(static_cast<WebGPUComputePipeline *>(base));
+    else
+      drop(static_cast<WebGPUGraphicsPipeline *>(base));
   }
 } // namespace iaghi::backend

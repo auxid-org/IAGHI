@@ -19,6 +19,7 @@ module;
 #include <vk_mem_alloc.h>
 
 #include <auxid/macros.hpp>
+#include <auxid/validator.hpp>
 
 import auxid;
 
@@ -29,6 +30,8 @@ module iaghi.vulkan;
 import auxid;
 import iaghi.types;
 import iaghi.backend;
+
+AU_PROFILE(trusted, "it calls the C functions of Vulkan, and only Device and Commands use it, which check first");
 
 namespace iaghi::backend
 {
@@ -156,12 +159,12 @@ namespace iaghi::backend
         {
           const auto buffer = reinterpret_cast<VulkanBuffer *>(*out_handles[j]);
           buffer->destroy();
-          delete buffer;
-          *out_handles[j] = nullptr;
+          drop(buffer);
+          *out_handles[j] = {};
         }
         return au::fail(buffer_res.error());
       }
-      *out_handles[i++] = reinterpret_cast<Buffer>(new VulkanBuffer(std::move(buffer_res.unwrap())));
+      *out_handles[i++] = to_handle<Buffer>(keep(std::move(buffer_res.unwrap())));
     }
 
     return {};
@@ -173,12 +176,12 @@ namespace iaghi::backend
 
     for (const auto handle : handles)
     {
-      if (!handle)
+      if (is_null(handle))
         continue;
 
       const auto buffer = reinterpret_cast<VulkanBuffer *>(handle);
       buffer->destroy();
-      delete buffer;
+      drop(buffer);
     }
   }
 

@@ -15,6 +15,7 @@ module;
 #include <webgpu/webgpu.h>
 
 #include <auxid/macros.hpp>
+#include <auxid/validator.hpp>
 
 module iaghi.webgpu;
 
@@ -23,6 +24,8 @@ import iaghi.types;
 import iaghi.backend;
 
 #include "../../../internal/webgpu_macros.hpp"
+
+AU_PROFILE(trusted, "it calls the C functions of WebGPU, and only Device and Commands use it, which check first");
 
 namespace iaghi::backend
 {
@@ -124,8 +127,8 @@ namespace iaghi::backend
         {
           auto *img = reinterpret_cast<WebGPUImage *>(*out_handles[j]);
           img->destroy();
-          delete img;
-          *out_handles[j] = nullptr;
+          drop(img);
+          *out_handles[j] = {};
         }
         return fail("WebGPU adapter does not support BC texture compression");
       }
@@ -137,8 +140,8 @@ namespace iaghi::backend
         {
           auto *img = reinterpret_cast<WebGPUImage *>(*out_handles[j]);
           img->destroy();
-          delete img;
-          *out_handles[j] = nullptr;
+          drop(img);
+          *out_handles[j] = {};
         }
         return fail("Unsupported WebGPU image format");
       }
@@ -174,13 +177,13 @@ namespace iaghi::backend
         {
           auto *img = reinterpret_cast<WebGPUImage *>(*out_handles[j]);
           img->destroy();
-          delete img;
-          *out_handles[j] = nullptr;
+          drop(img);
+          *out_handles[j] = {};
         }
         return au::fail(image_res.error());
       }
 
-      *out_handles[i++] = reinterpret_cast<Image>(new WebGPUImage(std::move(image_res.unwrap())));
+      *out_handles[i++] = to_handle<Image>(keep(std::move(image_res.unwrap())));
     }
 
     return {};
@@ -192,11 +195,11 @@ namespace iaghi::backend
 
     for (const auto handle : handles)
     {
-      if (!handle)
+      if (is_null(handle))
         continue;
       auto *img = reinterpret_cast<WebGPUImage *>(handle);
       img->destroy();
-      delete img;
+      drop(img);
     }
   }
 
@@ -346,12 +349,12 @@ namespace iaghi::backend
         for (u32 j = 0; j < i; ++j)
         {
           wgpuSamplerRelease(reinterpret_cast<WGPUSampler>(*out_handles[j]));
-          *out_handles[j] = nullptr;
+          *out_handles[j] = {};
         }
         return fail("Failed to create WebGPU sampler");
       }
 
-      *out_handles[i] = reinterpret_cast<Sampler>(sampler);
+      *out_handles[i] = to_handle<Sampler>(sampler);
     }
 
     return {};
@@ -363,7 +366,7 @@ namespace iaghi::backend
 
     for (u32 i = 0; i < handles.size(); ++i)
     {
-      if (!handles[i])
+      if (is_null(handles[i]))
         continue;
       wgpuSamplerRelease(reinterpret_cast<WGPUSampler>(handles[i]));
     }

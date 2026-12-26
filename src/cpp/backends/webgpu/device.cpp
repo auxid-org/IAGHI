@@ -18,6 +18,7 @@ module;
 #include <webgpu/webgpu.h>
 
 #include <auxid/macros.hpp>
+#include <auxid/validator.hpp>
 
 module iaghi.webgpu;
 
@@ -26,6 +27,8 @@ import iaghi.types;
 import iaghi.backend;
 
 #include "../../../internal/webgpu_macros.hpp"
+
+AU_PROFILE(trusted, "it calls the C functions of WebGPU, and only Device and Commands use it, which check first");
 
 namespace iaghi::backend
 {
@@ -125,12 +128,12 @@ namespace iaghi::backend
       WebGPUDevice *dev = ctx->dev;
       const u32 width = ctx->width;
       const u32 height = ctx->height;
-      delete ctx;
+      drop(ctx);
 
       if (status != WGPURequestDeviceStatus_Success || !wgpu_device)
       {
         dev->destroy();
-        delete dev;
+        drop(dev);
         if (callback)
           callback(fail("WebGPU device request failed: {}", wgpu_sv_to_au(message)));
         return;
@@ -139,14 +142,14 @@ namespace iaghi::backend
       if (auto res = dev->finalize_device(wgpu_device, width, height); !res)
       {
         dev->destroy();
-        delete dev;
+        drop(dev);
         if (callback)
           callback(fail(res.error()));
         return;
       }
 
       if (callback)
-        callback(reinterpret_cast<Device>(dev));
+        callback(to_handle<Device>(dev));
     }
 
     static auto on_adapter_ready(WGPURequestAdapterStatus status, WGPUAdapter adapter, WGPUStringView message,
@@ -157,8 +160,8 @@ namespace iaghi::backend
       {
         auto callback = std::move(ctx->on_complete);
         ctx->dev->destroy();
-        delete ctx->dev;
-        delete ctx;
+        drop(ctx->dev);
+        drop(ctx);
         if (callback)
           callback(fail("WebGPU adapter request failed: {}", wgpu_sv_to_au(message)));
         return;
@@ -231,19 +234,19 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
 
   auto WebGPUDevice::create(const InitInfo &init_info) -> Result<WebGPUDevice *>
   {
-    auto *dev = new WebGPUDevice();
+    auto *dev = make_box<WebGPUDevice>().release();
     dev->m_validation_enabled = init_info.validation_enabled != 0;
     dev->m_instance = create_wgpu_instance(dev->m_supports_timed_wait);
     if (!dev->m_instance)
     {
-      delete dev;
+      drop(dev);
       return fail("Failed to create WebGPU instance");
     }
 
     if (!dev->m_supports_timed_wait)
     {
       dev->destroy();
-      delete dev;
+      drop(dev);
       return fail("Synchronous WebGPU create_device requires TimedWaitAny (link with -sASYNCIFY or -sJSPI on "
                   "Emscripten), or use create_device_async()");
     }
@@ -255,7 +258,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
       if (!dev->m_surface)
       {
         dev->destroy();
-        delete dev;
+        drop(dev);
         return fail("Failed to create WebGPU surface");
       }
     }
@@ -291,7 +294,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         !adapter_res.adapter)
     {
       dev->destroy();
-      delete dev;
+      drop(dev);
       return fail("WebGPU adapter request failed: {}", adapter_res.error_msg);
     }
 
@@ -330,14 +333,14 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         !device_res.device)
     {
       dev->destroy();
-      delete dev;
+      drop(dev);
       return fail("WebGPU device request failed: {}", device_res.error_msg);
     }
 
     if (auto res = dev->finalize_device(device_res.device, init_info.surface_width, init_info.surface_height); !res)
     {
       dev->destroy();
-      delete dev;
+      drop(dev);
       return fail(res.error());
     }
 
@@ -346,12 +349,12 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
 
   auto WebGPUDevice::create_async(const InitInfo &init_info, std::function<void(Result<Device>)> on_complete) -> void
   {
-    auto *dev = new WebGPUDevice();
+    auto *dev = make_box<WebGPUDevice>().release();
     dev->m_validation_enabled = init_info.validation_enabled != 0;
     dev->m_instance = create_wgpu_instance(dev->m_supports_timed_wait);
     if (!dev->m_instance)
     {
-      delete dev;
+      drop(dev);
       if (on_complete)
         on_complete(fail("Failed to create WebGPU instance"));
       return;
@@ -364,14 +367,14 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
       if (!dev->m_surface)
       {
         dev->destroy();
-        delete dev;
+        drop(dev);
         if (on_complete)
           on_complete(fail("Failed to create WebGPU surface"));
         return;
       }
     }
 
-    auto *ctx = new WebGPUAsyncInitContext();
+    auto *ctx = make_box<WebGPUAsyncInitContext>().release();
     ctx->dev = dev;
     ctx->app_name = init_info.app_name ? String(init_info.app_name) : String("IAGHI WebGPU Device");
     ctx->width = std::max(1u, init_info.surface_width);
@@ -400,7 +403,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
       if (table)
       {
         table->destroy();
-        delete table;
+        drop(table);
       }
     }
     m_descriptor_tables.clear();
@@ -492,7 +495,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     cmd_buf.reset(this, encoder);
 
     if (commands)
-      commands(reinterpret_cast<CommandBuffer>(&cmd_buf));
+      commands(to_handle<CommandBuffer>(&cmd_buf));
 
     WGPUCommandBuffer finished = cmd_buf.finish_and_release();
     if (!finished)

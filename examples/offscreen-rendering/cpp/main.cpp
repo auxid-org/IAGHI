@@ -10,7 +10,6 @@
 #include <auxid/macros.hpp>
 
 #include <cstddef>
-#include <cstdio>
 #include <utility>
 
 import auxid;
@@ -56,22 +55,20 @@ void main()
   };
 
   // Writes a PPM file, which has no transparency.
-  auto save(const char *path, Size size, Span<const u8> pixels) -> Result<void>
+  auto save(StringView path, Size size, Span<const u8> pixels) -> Result<void>
   {
-    std::FILE *file = std::fopen(path, "wb");
-    if (file == nullptr)
-      return fail(Status::IoError, "cannot write {}", path);
-    std::fprintf(file, "P6\n%u %u\n255\n", size.width, size.height);
-    for (usize i = 0; i < pixels.size(); i += 4)
-      std::fwrite(&pixels[i], 1, 3, file);
-    if (std::fclose(file) != 0)
-      return fail(Status::IoError, "cannot write {}", path);
-    return {};
+    String text = String::format("P6\n{} {}\n255\n", size.width, size.height);
+    for (usize i = 0; i < pixels.size(); ++i)
+    {
+      if (i % 4 != 3)
+        text.push_back(static_cast<char>(pixels[i]));
+    }
+    return filesystem::write_file(path, text);
   }
 
   auto run() -> Result<void>
   {
-    // Without create_surface, there is no window.
+    // Without a surface, there is no window.
     auto device = AU_TRY(Device::create({
         .app_name = "Offscreen rendering",
         .has_validation = true,
@@ -83,7 +80,8 @@ void main()
     const auto fragment_shader = AU_TRY(utils::create_shader_from_glsl(device, FRAGMENT_SHADER, ShaderStage::Fragment));
 
     const VertexBinding vertex_bindings[] = {{.binding = 0, .stride = sizeof(Vertex)}};
-    const VertexAttribute vertex_attributes[] = {
+    // SAFETY: offsetof only asks where a member is.
+    AU_UNSAFE const VertexAttribute vertex_attributes[] = {
         {.location = 0, .binding = 0, .format = Format::R32G32Float, .offset = offsetof(Vertex, position)},
         {.location = 1, .binding = 0, .format = Format::R32G32B32Float, .offset = offsetof(Vertex, color)},
     };
@@ -130,7 +128,7 @@ void main()
   }
 } // namespace
 
-int main()
+auto main() -> int
 {
   const auxid::MainThreadGuard guard;
 

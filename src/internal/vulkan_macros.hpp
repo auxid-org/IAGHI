@@ -9,6 +9,10 @@
 
 #pragma once
 
+#include <auxid/validator.hpp>
+
+AU_PROFILE(trusted, "only the backend for Vulkan uses it, with texts that are written there");
+
 namespace iaghi::backend
 {
   [[nodiscard]] inline auto vk_check(VkResult result, const char *description) -> au::Result<void>

@@ -16,13 +16,17 @@
 
 #include <utility>
 
-class Window
+#include <auxid/validator.hpp>
+
+AU_PROFILE(trusted, "SDL is a C library, and the window outlives what is made for it");
+
+class AU_TRUSTED("it owns its window") Window
 {
   public:
   static constexpr int WIDTH = 800;
   static constexpr int HEIGHT = 600;
 
-  explicit Window(const char *title)
+  explicit Window(AU_NULL_TERMINATED const char *title)
   {
     if (SDL_Init(SDL_INIT_VIDEO))
       m_window = SDL_CreateWindow(title, WIDTH, HEIGHT, SDL_WINDOW_RESIZABLE | SDL_WINDOW_VULKAN);
@@ -37,14 +41,20 @@ class Window
     SDL_Quit();
   }
 
-  // Null if it failed. SDL_GetError() knows why.
+  // Why there is no window.
+  AU_NULL_TERMINATED [[nodiscard]] static auto last_error() -> const char *AU_IN(static)
+  {
+    return SDL_GetError();
+  }
+
+  // Null if it failed.
   [[nodiscard]] auto handle() const -> SDL_Window *
   {
     return m_window;
   }
 
-  // For DeviceOptions::create_surface, with handle() as the user data.
-  static auto create_surface(void *instance, void *window) -> void *
+  // For DeviceOptions::surface, with handle() as the user data.
+  AU_NEEDS_TRUSTED("`window` is an SDL_Window that outlives the device") static auto create_surface(void *instance, void *window) -> void *
   {
     VkSurfaceKHR surface{};
     if (!SDL_Vulkan_CreateSurface(static_cast<SDL_Window *>(window), static_cast<VkInstance>(instance), nullptr,

@@ -17,6 +17,7 @@ module;
 #include <webgpu/webgpu.h>
 
 #include <auxid/macros.hpp>
+#include <auxid/validator.hpp>
 
 module iaghi.webgpu;
 
@@ -25,6 +26,8 @@ import iaghi.types;
 import iaghi.backend;
 
 #include "../../../internal/webgpu_macros.hpp"
+
+AU_PROFILE(trusted, "it calls the C functions of WebGPU, and only Device and Commands use it, which check first");
 
 namespace iaghi::backend
 {
@@ -394,7 +397,7 @@ namespace iaghi::backend
   auto WebGPUBackend::create_device(const InitInfo &init_info) -> Result<Device>
   {
     AU_TRY_VAR(dev, WebGPUDevice::create(init_info));
-    return reinterpret_cast<Device>(dev);
+    return to_handle<Device>(dev);
   }
 
   auto WebGPUBackend::create_device_async(const InitInfo &init_info, std::function<void(Result<Device>)> on_complete)
@@ -405,11 +408,11 @@ namespace iaghi::backend
 
   auto WebGPUBackend::destroy_device(Device device) -> void
   {
-    if (!device)
+    if (is_null(device))
       return;
     auto *dev = reinterpret_cast<WebGPUDevice *>(device);
     dev->destroy();
-    delete dev;
+    drop(dev);
   }
 
   auto WebGPUBackend::resize_swapchain(Device device, u32 width, u32 height) -> Result<void>
@@ -451,7 +454,7 @@ namespace iaghi::backend
       return fail("Failed to create WebGPU command encoder");
 
     dev->m_frame_cmd.reset(dev, encoder);
-    return reinterpret_cast<CommandBuffer>(&dev->m_frame_cmd);
+    return to_handle<CommandBuffer>(&dev->m_frame_cmd);
   }
 
   auto WebGPUBackend::end_frame(Device device) -> Result<void>
@@ -625,7 +628,7 @@ namespace iaghi::backend
       -> void
   {
     auto *cb = reinterpret_cast<WebGPUCommandBuffer *>(cmd);
-    if (!cb || !cb->render_pass || !buffer)
+    if (!cb || !cb->render_pass || is_null(buffer))
       return;
 
     const auto *buf = reinterpret_cast<const WebGPUBuffer *>(buffer);
@@ -702,11 +705,11 @@ namespace iaghi::backend
 
     for (const auto &att : info.color_attachments)
     {
-      WGPUTextureView view = att.texture ? reinterpret_cast<WebGPUImage *>(att.texture)->get_view()
+      WGPUTextureView view = !is_null(att.texture) ? reinterpret_cast<WebGPUImage *>(att.texture)->get_view()
                                          : dev->m_swapchain.get_backbuffer_view();
 
       WGPUTextureView resolve_view =
-          att.resolve_target ? reinterpret_cast<WebGPUImage *>(att.resolve_target)->get_view() : nullptr;
+          !is_null(att.resolve_target) ? reinterpret_cast<WebGPUImage *>(att.resolve_target)->get_view() : nullptr;
 
       WGPURenderPassColorAttachment ca = WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT;
       ca.view = view;
@@ -727,7 +730,7 @@ namespace iaghi::backend
     {
       WGPUTextureView depth_view = nullptr;
       WGPUTextureFormat depth_fmt = dev->m_swapchain.get_depth_format();
-      if (info.depth_attachment->texture)
+      if (!is_null(info.depth_attachment->texture))
       {
         auto *dimg = reinterpret_cast<WebGPUImage *>(info.depth_attachment->texture);
         depth_view = dimg->get_view();
@@ -879,7 +882,7 @@ namespace iaghi::backend
                                         u32 stride) -> void
   {
     auto *cb = reinterpret_cast<WebGPUCommandBuffer *>(cmd);
-    if (!cb || !cb->render_pass || !indirect_buffer)
+    if (!cb || !cb->render_pass || is_null(indirect_buffer))
       return;
 
     const auto *buf = reinterpret_cast<const WebGPUBuffer *>(indirect_buffer);
@@ -891,7 +894,7 @@ namespace iaghi::backend
                                                 u32 stride) -> void
   {
     auto *cb = reinterpret_cast<WebGPUCommandBuffer *>(cmd);
-    if (!cb || !cb->render_pass || !indirect_buffer)
+    if (!cb || !cb->render_pass || is_null(indirect_buffer))
       return;
 
     const auto *buf = reinterpret_cast<const WebGPUBuffer *>(indirect_buffer);

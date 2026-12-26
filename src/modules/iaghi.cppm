@@ -26,7 +26,6 @@ export import iaghi.types;
 namespace iaghi
 {
   struct DeviceState;
-  struct BufferRecord;
 } // namespace iaghi
 
 export namespace iaghi
@@ -68,17 +67,23 @@ export namespace iaghi
   // WGPUSurface, or null if it failed. The device owns it afterwards.
   using CreateSurface = auto (*)(void *instance, void *user_data) -> void *;
 
-  struct DeviceOptions
+  struct AU_TRUSTED("only Device::create() and create_async() use it, and only before they return") SurfaceOptions
   {
-    StringView app_name{"IAGHI"};
+    CreateSurface create{nullptr};
+    // `create` gets it back.
+    void *user_data{nullptr};
+  };
+
+  struct AU_LIFETIME(a) DeviceOptions
+  {
+    StringView AU_IN(a) app_name{"IAGHI"};
     // Turns on the checks of the driver, which are slow. What they find is logged.
     bool has_validation{false};
     // Of the window, or of the picture if there is none.
     u32 width{1280};
     u32 height{720};
-    // Null draws off-screen, and read_screen_into() gives the picture.
-    CreateSurface create_surface{nullptr};
-    void *surface_user_data{nullptr};
+    // Without one it draws off-screen, and read_screen_into() gives the picture.
+    SurfaceOptions surface{};
     // How much of each kind can be in all descriptor tables together.
     u32 max_uniform_buffer_count{1000};
     u32 max_storage_buffer_count{1000};
@@ -87,7 +92,7 @@ export namespace iaghi
     u32 max_sampler_count{1000};
   };
 
-  struct BufferOptions
+  struct AU_LIFETIME(a) BufferOptions
   {
     // In bytes. For a frame-bound buffer, of the part for one frame.
     u64 size{0};
@@ -95,12 +100,12 @@ export namespace iaghi
     // Whether the CPU can write it without a copy on the GPU, and read it.
     bool is_cpu_visible{false};
     // What is in it at the start. Can be shorter than the buffer.
-    Span<const u8> data{};
+    Span<const u8> AU_IN(a) data{};
     // For debuggers.
-    StringView name{};
+    StringView AU_IN(a) name{};
   };
 
-  struct ImageOptions
+  struct AU_LIFETIME(a) ImageOptions
   {
     u32 width{1};
     u32 height{1};
@@ -113,17 +118,17 @@ export namespace iaghi
     ImageType type{ImageType::Image2D};
     ImageUsage usage{ImageUsage::Sampled | ImageUsage::TransferSrc | ImageUsage::TransferDst};
     // For debuggers.
-    StringView name{};
+    StringView AU_IN(a) name{};
   };
 
-  struct SamplerOptions
+  struct AU_LIFETIME(a) SamplerOptions
   {
     // Mixes texels that are next to each other, and otherwise takes the nearest.
     bool is_linear{true};
     // Outside of 0 to 1, the image starts again. Otherwise its edge goes on.
     bool is_repeating{true};
     // For debuggers.
-    StringView name{};
+    StringView AU_IN(a) name{};
   };
 
   struct DescriptorTableOptions
@@ -145,12 +150,12 @@ export namespace iaghi
     Sampler sampler{};
   };
 
-  struct GraphicsPipelineOptions
+  struct AU_LIFETIME(a) GraphicsPipelineOptions
   {
     Shader vertex_shader{};
     Shader fragment_shader{};
     // Of what it draws on. If they are not set, those of the screen.
-    Span<const Format> color_formats{};
+    Span<const Format> AU_IN(a) color_formats{};
     Format depth_format{Format::Undefined};
     bool has_depth_test{true};
     CullMode cull_mode{CullMode::Back};
@@ -158,17 +163,17 @@ export namespace iaghi
     PolygonMode polygon_mode{PolygonMode::Fill};
     PrimitiveType primitive_type{PrimitiveType::TriangleList};
     // The place in the list is the `set` in the shader.
-    Span<const BindingLayout> binding_layouts{};
-    Span<const VertexBinding> vertex_bindings{};
-    Span<const VertexAttribute> vertex_attributes{};
-    Span<const PushConstantRange> push_constant_ranges{};
+    Span<const BindingLayout> AU_IN(a) binding_layouts{};
+    Span<const VertexBinding> AU_IN(a) vertex_bindings{};
+    Span<const VertexAttribute> AU_IN(a) vertex_attributes{};
+    Span<const PushConstantRange> AU_IN(a) push_constant_ranges{};
   };
 
-  struct ComputePipelineOptions
+  struct AU_LIFETIME(a) ComputePipelineOptions
   {
     Shader compute_shader{};
-    Span<const BindingLayout> binding_layouts{};
-    Span<const PushConstantRange> push_constant_ranges{};
+    Span<const BindingLayout> AU_IN(a) binding_layouts{};
+    Span<const PushConstantRange> AU_IN(a) push_constant_ranges{};
   };
 
   // -----------------------------------------------------------------------------
@@ -194,12 +199,12 @@ export namespace iaghi
     bool is_stored{false};
   };
 
-  struct RenderPassOptions
+  struct AU_LIFETIME(a) RenderPassOptions
   {
     // 0 is the size of the screen.
     u32 width{0};
     u32 height{0};
-    Span<const ColorAttachment> colors{};
+    Span<const ColorAttachment> AU_IN(a) colors{};
     Option<DepthAttachment> depth{};
   };
 
@@ -260,7 +265,8 @@ public:
       requires(std::is_trivially_copyable_v<T> && !std::is_pointer_v<T> && !std::convertible_to<T, Span<const u8>>)
     auto push_constants(const T &value, u32 offset = 0) -> void
     {
-      push_constants(Span<const u8>(reinterpret_cast<const u8 *>(&value), sizeof(T)), offset);
+      // SAFETY: the bytes of a value that can be copied like memory are there until the call returns.
+      AU_UNSAFE push_constants(Span<const u8>(reinterpret_cast<const u8 *>(&value), sizeof(T)), offset);
     }
 
     auto set_viewport(f32 x, f32 y, f32 width, f32 height) -> void;
@@ -290,7 +296,7 @@ public:
 protected:
     friend class Device;
 
-    Commands(std::shared_ptr<DeviceState> state, void *recording);
+    Commands(std::shared_ptr<DeviceState> state, u64 recording);
     Commands(Commands &&other) noexcept;
     ~Commands();
 
@@ -301,6 +307,7 @@ protected:
 
 private:
     auto stop(Unexpected<Error> error) -> void;
+    auto stop(const Error &error) -> void;
     // Whether to go on: false after a mistake.
     auto can_draw(StringView what) -> bool;
     auto has_index_buffer() -> bool;
@@ -308,12 +315,11 @@ private:
     auto draw_from(Buffer buffer, u64 offset, u32 draw_count, u32 stride, bool is_indexed) -> void;
 
     auto unbind_pipeline() -> void;
-    auto find_buffer(Buffer buffer, BufferUsage usage, StringView name) -> const BufferRecord *;
 
-    void *m_recording;
+    // The handles of the backend, which spare a search for each draw. 0 is none.
+    u64 m_recording;
+    u64 m_bound_pipeline{0};
     Option<Error> m_error{};
-    // The handle of the backend, which spares a search for each draw.
-    void *m_bound_pipeline{nullptr};
     u32 m_table_count{0};
     u32 m_push_constant_size{0};
     bool m_is_compute{false};
@@ -339,7 +345,7 @@ public:
 
 private:
     friend class Device;
-    Frame(std::shared_ptr<DeviceState> state, void *recording);
+    Frame(std::shared_ptr<DeviceState> state, u64 recording);
   };
 
   // -----------------------------------------------------------------------------
@@ -425,7 +431,8 @@ public:
       requires std::invocable<F &, Commands &>
     [[nodiscard]] auto execute(F &&record) -> Result<void>
     {
-      return execute_recorded(&record, [](void *function, Commands &commands) {
+      // SAFETY: the function gets the address of `record`, which is there until the call returns.
+      AU_UNSAFE return execute_recorded(&record, [](void *function, Commands &commands) {
         (*static_cast<std::remove_reference_t<F> *>(function))(commands);
       });
     }
@@ -445,6 +452,7 @@ public:
 
 private:
     explicit Device(std::shared_ptr<DeviceState> state);
+    AU_NEEDS_TRUSTED("`record` can take `function`")
     auto execute_recorded(void *function, auto (*record)(void *function, Commands &commands)->void) -> Result<void>;
 
     std::shared_ptr<DeviceState> m_state;
@@ -455,7 +463,8 @@ private:
     requires(std::is_trivially_copyable_v<T> && !std::is_pointer_v<T> && !std::ranges::range<T>)
   [[nodiscard]] auto bytes_of(const T &AU_IN(value) value) -> Span<const u8> AU_IN(value)
   {
-    return Span<const u8>(reinterpret_cast<const u8 *>(&value), sizeof(T));
+    // SAFETY: these are the bytes of `value`, which can be copied like memory.
+    AU_UNSAFE return Span<const u8>(reinterpret_cast<const u8 *>(&value), sizeof(T));
   }
 
   template<typename List>
@@ -463,8 +472,9 @@ private:
              std::is_trivially_copyable_v<std::ranges::range_value_t<const List>>)
   [[nodiscard]] auto bytes_of(const List &AU_IN(values) values) -> Span<const u8> AU_IN(values)
   {
-    return Span<const u8>(reinterpret_cast<const u8 *>(std::ranges::data(values)),
-                          std::ranges::size(values) * sizeof(std::ranges::range_value_t<const List>));
+    // SAFETY: the elements lie next to each other, and can be copied like memory.
+    AU_UNSAFE return Span<const u8>(reinterpret_cast<const u8 *>(std::ranges::data(values)),
+                                    std::ranges::size(values) * sizeof(std::ranges::range_value_t<const List>));
   }
 
   // The same for read_buffer_into() and read_screen_into().
@@ -472,7 +482,8 @@ private:
     requires(std::is_trivially_copyable_v<T> && !std::is_const_v<T> && !std::is_pointer_v<T> && !std::ranges::range<T>)
   [[nodiscard]] auto writable_bytes_of(T &AU_IN(value) value) -> Span<u8> AU_IN(value)
   {
-    return Span<u8>(reinterpret_cast<u8 *>(&value), sizeof(T));
+    // SAFETY: these are the bytes of `value`, which can be copied like memory.
+    AU_UNSAFE return Span<u8>(reinterpret_cast<u8 *>(&value), sizeof(T));
   }
 
   template<typename List>
@@ -480,7 +491,8 @@ private:
              !std::is_const_v<std::remove_reference_t<std::ranges::range_reference_t<List>>>)
   [[nodiscard]] auto writable_bytes_of(List &AU_IN(values) values) -> Span<u8> AU_IN(values)
   {
-    return Span<u8>(reinterpret_cast<u8 *>(std::ranges::data(values)),
-                    std::ranges::size(values) * sizeof(std::ranges::range_value_t<List>));
+    // SAFETY: the elements lie next to each other, and can be copied like memory.
+    AU_UNSAFE return Span<u8>(reinterpret_cast<u8 *>(std::ranges::data(values)),
+                              std::ranges::size(values) * sizeof(std::ranges::range_value_t<List>));
   }
 } // namespace iaghi

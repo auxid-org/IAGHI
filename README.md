@@ -14,6 +14,8 @@
 
 IAGHI is a C++20 graphics and compute library over Vulkan 1.3 and WebGPU (WebAssembly via Emscripten `emdawnwebgpu`). It keeps the explicit parts of modern graphics APIs, such as pipelines, descriptor tables, command buffers and barriers, and takes care of device setup, memory allocation, the swapchain and per-frame synchronization. `import iaghi;` gives you a `Device` that makes everything else, and a `Frame` that records what to draw. Mistakes, such as using a buffer that was destroyed, are errors that say what is wrong, and not crashes.
 
+The native build passes as Strict with the [Auxid validator](https://github.com/auxid-org/auxid-cli), without warnings. `Device`, `Commands` and `Frame` are checked. The code that calls Vulkan and WebGPU, the tests and the window of the examples are marked as trusted and say why.
+
 <div align="center">
   <table>
     <tr>
@@ -143,7 +145,7 @@ auto main() -> int
 
 Nothing has to be destroyed by hand: the device ends what it made. If you do it earlier, with `destroy_buffer()` for example, IAGHI waits until the GPU has finished with it.
 
-To draw to a window or canvas, set `create_surface` to a function that returns a `VkSurfaceKHR` (Vulkan) or a `WGPUSurface` (WebGPU). On Vulkan, any windowing library with Vulkan support works, and the native examples use SDL3; on WebGPU, pass a canvas selector via `WGPUEmscriptenSurfaceSourceCanvasHTMLSelector`. Without it, IAGHI renders off-screen, and `read_screen_into()` gives you the picture.
+To draw to a window or canvas, set `surface.create` to a function that returns a `VkSurfaceKHR` (Vulkan) or a `WGPUSurface` (WebGPU). On Vulkan, any windowing library with Vulkan support works, and the native examples use SDL3; on WebGPU, pass a canvas selector via `WGPUEmscriptenSurfaceSourceCanvasHTMLSelector`. Without it, IAGHI renders off-screen, and `read_screen_into()` gives you the picture.
 
 IAGHI and everything linked into it use Auxid's compile flags: no exceptions and no RTTI. They must also share one C++ standard. The default is C++20, so set `CMAKE_CXX_STANDARD` before `FetchContent_MakeAvailable` if you want a newer one. `auxid_setup_project()` turns CMake's module scanning off, which is why the target turns it back on.
 

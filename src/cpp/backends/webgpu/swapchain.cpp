@@ -15,12 +15,15 @@ module;
 #include <webgpu/webgpu.h>
 
 #include <auxid/macros.hpp>
+#include <auxid/validator.hpp>
 
 module iaghi.webgpu;
 
 import auxid;
 import iaghi.types;
 import iaghi.backend;
+
+AU_PROFILE(trusted, "it calls the C functions of WebGPU, and only Device and Commands use it, which check first");
 
 namespace iaghi::backend
 {

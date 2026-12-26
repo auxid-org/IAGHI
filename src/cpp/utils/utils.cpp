@@ -15,6 +15,7 @@ module;
 #include <vector>
 
 #include <auxid/macros.hpp>
+#include <auxid/validator.hpp>
 
 #if defined(IAGHI_HAS_GLSLANG)
 #  include <glslang/Public/ShaderLang.h>
@@ -50,6 +51,7 @@ namespace iaghi::utils
     return image;
   }
 
+  AU_TRUSTED("stb_image gets a text that ends, and says how large its picture is")
   auto load_image(Device &device, StringView path, const RgbaImageOptions &options) -> Result<Image>
   {
     const String path_text(path);
@@ -88,18 +90,19 @@ namespace iaghi::utils
     // glslang counts how often it was started.
     struct Compiler
     {
-      Compiler()
+      AU_TRUSTED("it counts under a lock") Compiler()
       {
         glslang::InitializeProcess();
       }
 
-      ~Compiler()
+      AU_TRUSTED("it counts under a lock") ~Compiler()
       {
         glslang::FinalizeProcess();
       }
     };
   } // namespace
 
+  AU_TRUSTED("glslang gets the text with its length, and everything it is given outlives it")
   auto create_shader_from_glsl(Device &device, StringView code, ShaderStage stage) -> Result<Shader>
   {
     static const Compiler s_compiler;

@@ -14,10 +14,13 @@
 #include <functional>
 
 #include <auxid/macros.hpp>
+#include <auxid/validator.hpp>
 
 import auxid;
 import iaghi;
 import iaghi.utils;
+
+AU_PROFILE(trusted, "it calls the library in every wrong way, and runs with the sanitizers");
 
 using namespace au;
 using namespace iaghi;
@@ -348,7 +351,11 @@ void main() { result = vec4(0, 1, 0, 1); })";
     // A part of it.
     AU_TRY_DISCARD(device.write_buffer(to, bytes_of(u32{7}), 4));
     AU_TRY_DISCARD(device.read_buffer_into(to, out));
-    return expect(got[0] == 0 && got[1] == 7 && got[2] == 2 && got[3] == 3, "the write is wrong");
+    AU_TRY_DISCARD(expect(got[0] == 0 && got[1] == 7 && got[2] == 2 && got[3] == 3, "the write is wrong"));
+
+    u32 one = 0;
+    AU_TRY_DISCARD(device.read_buffer_into(to, writable_bytes_of(one), 4));
+    return expect(one == 7, "reading a single number is wrong");
   }
 
   auto test_clear() -> Result<void>
@@ -1003,9 +1010,9 @@ void main()
     const auto old_buffer = AU_TRY(screen.buffer(BufferUsage::Vertex, 16));
     device.destroy_buffer(old_buffer);
 
-    struct Case
+    struct AU_LIFETIME(a) Case
     {
-      const char *name;
+      const char *AU_IN(a) name;
       Status status;
       std::function<void(Commands &)> record;
     };
@@ -1172,9 +1179,9 @@ void main() { result = texture(image, uv); })"));
     return expect_pixel(screen.at(0.15f, 0.05f), WHITE, "second tile");
   }
 
-  struct Test
+  struct AU_LIFETIME(a) Test
   {
-    const char *name;
+    const char *AU_IN(a) name;
     Result<void> (*run)();
   };
 

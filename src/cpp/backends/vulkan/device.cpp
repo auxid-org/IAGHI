@@ -18,6 +18,7 @@ module;
 #include <vk_mem_alloc.h>
 
 #include <auxid/macros.hpp>
+#include <auxid/validator.hpp>
 
 import auxid;
 
@@ -29,13 +30,16 @@ import auxid;
 import iaghi.types;
 import iaghi.backend;
 
+AU_PROFILE(trusted, "it calls the C functions of Vulkan, and only Device and Commands use it, which check first");
+
 namespace iaghi::backend
 {
   using namespace au;
-  VKAPI_ATTR VkBool32 VKAPI_CALL debug_callback(VkDebugUtilsMessageSeverityFlagBitsEXT messageSeverity,
+  AU_NEEDS_TRUSTED("the driver gives it a message")
+  VKAPI_ATTR auto VKAPI_CALL debug_callback(VkDebugUtilsMessageSeverityFlagBitsEXT messageSeverity,
                                                 VkDebugUtilsMessageTypeFlagsEXT messageType,
                                                 const VkDebugUtilsMessengerCallbackDataEXT *pCallbackData,
-                                                void *pUserData);
+                                                void *pUserData) -> VkBool32;
 
   auto VulkanDevice::create(const InitInfo &init_info) -> Result<VulkanDevice>
   {
@@ -571,10 +575,11 @@ namespace iaghi::backend
     return Pair<VkPhysicalDevice, VkPhysicalDeviceProperties>{physical_device, props};
   }
 
-  VKAPI_ATTR VkBool32 VKAPI_CALL debug_callback(VkDebugUtilsMessageSeverityFlagBitsEXT messageSeverity,
+  AU_NEEDS_TRUSTED("the driver gives it a message")
+  VKAPI_ATTR auto VKAPI_CALL debug_callback(VkDebugUtilsMessageSeverityFlagBitsEXT messageSeverity,
                                                 VkDebugUtilsMessageTypeFlagsEXT messageType,
                                                 const VkDebugUtilsMessengerCallbackDataEXT *pCallbackData,
-                                                void *pUserData)
+                                                void *pUserData) -> VkBool32
   {
     AU_UNUSED(pUserData);
     AU_UNUSED(messageType);

@@ -18,6 +18,7 @@ module;
 #include <vk_mem_alloc.h>
 
 #include <auxid/macros.hpp>
+#include <auxid/validator.hpp>
 
 import auxid;
 
@@ -28,6 +29,8 @@ module iaghi.vulkan;
 import auxid;
 import iaghi.types;
 import iaghi.backend;
+
+AU_PROFILE(trusted, "it calls the C functions of Vulkan, and only Device and Commands use it, which check first");
 
 namespace iaghi::backend
 {
@@ -143,12 +146,12 @@ namespace iaghi::backend
         {
           auto image = reinterpret_cast<VulkanImage *>(*out_handles[j]);
           image->destroy(dev->m_handle, dev->m_allocator);
-          delete image;
-          *out_handles[j] = nullptr;
+          drop(image);
+          *out_handles[j] = {};
         }
         return au::fail(image_res.error());
       }
-      *out_handles[i++] = reinterpret_cast<Image>(new VulkanImage(std::move(image_res.unwrap())));
+      *out_handles[i++] = to_handle<Image>(keep(std::move(image_res.unwrap())));
     }
 
     return {};
@@ -160,12 +163,12 @@ namespace iaghi::backend
 
     for (const auto &handle : handles)
     {
-      if (!handle)
+      if (is_null(handle))
         continue;
 
       auto image = reinterpret_cast<VulkanImage *>(handle);
       image->destroy(dev->m_handle, dev->m_allocator);
-      delete image;
+      drop(image);
     }
   }
 
@@ -461,12 +464,12 @@ namespace iaghi::backend
         for (u32 j = 0; j < i; ++j)
         {
           vkDestroySampler(dev->get_handle(), reinterpret_cast<VkSampler>(*out_handles[j]), nullptr);
-          *out_handles[j] = nullptr;
+          *out_handles[j] = {};
         }
         return fail("failed to create sampler");
       }
 
-      *out_handles[i] = reinterpret_cast<Sampler>(samplerHandle);
+      *out_handles[i] = to_handle<Sampler>(samplerHandle);
     }
 
     return {};
@@ -478,7 +481,7 @@ namespace iaghi::backend
 
     for (u32 i = 0; i < handles.size(); i++)
     {
-      if (!handles[i])
+      if (is_null(handles[i]))
         continue;
 
       const auto impl = reinterpret_cast<VkSampler>(handles[i]);

@@ -17,6 +17,7 @@ module;
 #include <webgpu/webgpu.h>
 
 #include <auxid/macros.hpp>
+#include <auxid/validator.hpp>
 
 module iaghi.webgpu;
 
@@ -25,6 +26,8 @@ import iaghi.types;
 import iaghi.backend;
 
 #include "../../../internal/webgpu_macros.hpp"
+
+AU_PROFILE(trusted, "it calls the C functions of WebGPU, and only Device and Commands use it, which check first");
 
 namespace iaghi::backend
 {
@@ -232,12 +235,12 @@ namespace iaghi::backend
         {
           auto *buf = reinterpret_cast<WebGPUBuffer *>(*out_handles[j]);
           buf->destroy();
-          delete buf;
-          *out_handles[j] = nullptr;
+          drop(buf);
+          *out_handles[j] = {};
         }
         return au::fail(buffer_res.error());
       }
-      *out_handles[i++] = reinterpret_cast<Buffer>(new WebGPUBuffer(std::move(buffer_res.unwrap())));
+      *out_handles[i++] = to_handle<Buffer>(keep(std::move(buffer_res.unwrap())));
     }
 
     return {};
@@ -249,11 +252,11 @@ namespace iaghi::backend
 
     for (const auto handle : handles)
     {
-      if (!handle)
+      if (is_null(handle))
         continue;
       auto *buf = reinterpret_cast<WebGPUBuffer *>(handle);
       buf->destroy();
-      delete buf;
+      drop(buf);
     }
   }
 

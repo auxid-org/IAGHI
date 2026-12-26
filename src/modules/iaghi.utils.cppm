@@ -20,12 +20,12 @@ export namespace iaghi::utils
 {
   using namespace au;
 
-  struct RgbaImageOptions
+  struct AU_LIFETIME(a) RgbaImageOptions
   {
     Format format{Format::R8G8B8A8Srgb};
     bool has_mip_maps{true};
     // For debuggers.
-    StringView name{};
+    StringView AU_IN(a) name{};
   };
 
   // `texels` has 4 bytes for each, row by row.

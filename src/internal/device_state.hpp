@@ -13,23 +13,16 @@
 
 namespace iaghi
 {
-#if defined(IAGHI_BACKEND_WEBGPU)
-  using ActiveBackend = backend::WebGPUBackend;
-#else
-  using ActiveBackend = backend::VulkanBackend;
-#endif
-  static_assert(backend::IAGHI_BACKEND<ActiveBackend>);
-
   template<typename E> [[nodiscard]] constexpr auto has_flag(E flags, E flag) -> bool
   {
-    return (flags & flag) != E{};
+    return static_cast<u32>(flags & flag) != 0;
   }
 
   struct BufferRecord
   {
     backend::Buffer handle{};
     u64 size{0};
-    BufferUsage usage{};
+    BufferUsage usage{BufferUsage::Vertex};
     bool is_cpu_visible{false};
 
     [[nodiscard]] inline auto is_frame_bound() const -> bool
@@ -41,8 +34,13 @@ namespace iaghi
   struct ImageRecord
   {
     backend::Image handle{};
-    // Without the name, which ends with the call.
-    ImageOptions options{};
+    u32 width{1};
+    u32 height{1};
+    u32 depth{1};
+    u32 layer_count{1};
+    u32 mip_level_count{1};
+    Format format{Format::Undefined};
+    ImageUsage usage{ImageUsage::Sampled};
   };
 
   struct SamplerRecord
@@ -53,7 +51,7 @@ namespace iaghi
   struct ShaderRecord
   {
     backend::Shader handle{};
-    ShaderStage stage{};
+    ShaderStage stage{ShaderStage::Vertex};
   };
 
   // Tables keep it when it is destroyed, because the backends need it for each update.
@@ -69,17 +67,17 @@ namespace iaghi
 
     inline ~LayoutRecord()
     {
-      ActiveBackend::destroy_binding_layouts(device, Span<const backend::BindingLayout>(&handle, 1));
+      gpu::destroy(device, handle);
     }
 
-    [[nodiscard]] inline auto find(u32 binding) const -> const BindingLayoutEntry *
+    [[nodiscard]] inline auto find(u32 binding) const -> Option<BindingLayoutEntry>
     {
       for (const auto &entry : entries)
       {
         if (entry.binding == binding)
-          return &entry;
+          return entry;
       }
-      return nullptr;
+      return nullopt;
     }
 
     [[nodiscard]] inline auto dynamic_offset_count() const -> u32
@@ -98,12 +96,12 @@ namespace iaghi
     Vec<BindingLayoutEntry> entries;
   };
 
-  using SharedLayout = std::shared_ptr<const LayoutRecord>;
+  using SharedLayout = Arc<LayoutRecord>;
 
   struct TableRecord
   {
-    backend::DescriptorTable handle{};
-    SharedLayout layout{};
+    backend::DescriptorTable handle;
+    SharedLayout layout;
     bool is_frame_bound{false};
     // Without the bindless ones, which may be missing.
     Vec<DescriptorUpdate> contents{};
@@ -123,7 +121,8 @@ namespace iaghi
   struct Gone
   {
     u64 frame_number{0};
-    Function<auto()->void> release;
+    std::variant<BufferRecord, ImageRecord, SamplerRecord, ShaderRecord, SharedLayout, TableRecord, PipelineRecord>
+        thing;
   };
 
   struct DeviceState
@@ -135,6 +134,16 @@ namespace iaghi
     DeviceState(const DeviceState &) = delete;
     auto operator=(const DeviceState &) -> DeviceState & = delete;
     ~DeviceState();
+
+    // Keeps what was taken out until the GPU is done with it. False if there was nothing.
+    template<typename Record> auto free_later(Option<Record> record) -> bool
+    {
+      if (!record.has_value())
+        return false;
+      gone.push_back(Gone{.frame_number = frame_number, .thing = std::move(record).unwrap()});
+      ++destroy_count;
+      return true;
+    }
 
     // Frees what was destroyed in a frame that the GPU has finished.
     auto free_gone(bool is_idle) -> void;
@@ -162,13 +171,54 @@ namespace iaghi
     u64 staging_size{0};
   };
 
+  // What a device shares with its frame. A moved one has none, and stops the program here.
+  [[nodiscard]] inline auto use(std::shared_ptr<DeviceState> &AU_IN(state) state) -> DeviceState &AU_IN(state)
+  {
+    if (!state)
+      panic("this Device or Frame was moved away");
+    // SAFETY: a device and its frame are for one thread, and no function here keeps this while it calls another.
+    AU_UNSAFE return *state;
+  }
+
+  [[nodiscard]] inline auto look_at(const std::shared_ptr<DeviceState> &AU_IN(state) state)
+      -> const DeviceState &AU_IN(state)
+  {
+    if (!state)
+      panic("this Device or Frame was moved away");
+    return *state;
+  }
+
+  template<typename Record, typename Kind> [[nodiscard]] auto to_key(Id<Kind> id) -> typename SlotMap<Record>::Key
+  {
+    const u64 packed = id.value - 1;
+    return {static_cast<u32>(packed), static_cast<u32>(packed >> 32)};
+  }
+
   template<typename Kind, typename Record>
-  [[nodiscard]] auto find_record(SlotMap<Record> &records, Id<Kind> id) -> Record *
+  [[nodiscard]] auto find_record(const SlotMap<Record> &AU_IN(records) records, Id<Kind> id)
+      -> Option<Ref<Record>> AU_IN(records)
   {
     if (id.is_none())
-      return nullptr;
-    const u64 packed = id.value - 1;
-    return records.find({static_cast<u32>(packed), static_cast<u32>(packed >> 32)});
+      return nullopt;
+    return records.get(to_key<Record>(id));
+  }
+
+  // Most records are small, and a copy leaves the device free to change.
+  template<typename Kind, typename Record>
+  [[nodiscard]] auto copy_record(const SlotMap<Record> &records, Id<Kind> id) -> Option<Record>
+  {
+    if (const auto found = find_record(records, id))
+      return Record(found->get());
+    return nullopt;
+  }
+
+  template<typename Kind, typename Record>
+  [[nodiscard]] auto take_out(SlotMap<Record> &records, Id<Kind> id) -> Option<Record>
+  {
+    auto record = copy_record(records, id);
+    if (record.has_value())
+      records.erase(to_key<Record>(id));
+    return record;
   }
 
   template<typename Kind, typename Record>

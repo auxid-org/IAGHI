@@ -21,6 +21,7 @@ module;
 #include <vk_mem_alloc.h>
 
 #include <auxid/macros.hpp>
+#include <auxid/validator.hpp>
 
 import auxid;
 
@@ -31,6 +32,8 @@ module iaghi.vulkan;
 import auxid;
 import iaghi.types;
 import iaghi.backend;
+
+AU_PROFILE(trusted, "it calls the C functions of Vulkan, and only Device and Commands use it, which check first");
 
 namespace iaghi::backend
 {
@@ -415,7 +418,7 @@ namespace iaghi::backend
   auto VulkanBackend::create_device(const InitInfo &init_info) -> Result<Device>
   {
     AU_TRY_VAR(device, VulkanDevice::create(init_info));
-    return reinterpret_cast<Device>(new VulkanDevice(std::move(device)));
+    return to_handle<Device>(keep(std::move(device)));
   }
 
   auto VulkanBackend::create_device_async(const InitInfo &init_info, std::function<void(Result<Device>)> on_complete)
@@ -429,7 +432,7 @@ namespace iaghi::backend
   {
     const auto dev = reinterpret_cast<VulkanDevice *>(device);
     dev->destroy();
-    delete dev;
+    drop(dev);
   }
 
   auto VulkanBackend::resize_swapchain(Device device, u32 width, u32 height) -> Result<void>
@@ -505,7 +508,7 @@ namespace iaghi::backend
     };
     vkCmdPipelineBarrier2(frame.command_buffer, &dep_info);
 
-    return reinterpret_cast<CommandBuffer>(frame.command_buffer);
+    return to_handle<CommandBuffer>(frame.command_buffer);
   }
 
   auto VulkanBackend::end_frame(Device device) -> Result<void>
@@ -675,7 +678,7 @@ namespace iaghi::backend
   {
     const auto dev = reinterpret_cast<VulkanDevice *>(device);
     return dev->execute_single_time_commands(
-        [=](VkCommandBuffer cmd) { commands_callback(reinterpret_cast<CommandBuffer>(cmd)); });
+        [=](VkCommandBuffer cmd) { commands_callback(to_handle<CommandBuffer>(cmd)); });
   }
 } // namespace iaghi::backend
 
@@ -745,7 +748,7 @@ namespace iaghi::backend
     for (const auto &attachment : info.color_attachments)
     {
       VkImageView view = VK_NULL_HANDLE;
-      if (attachment.texture)
+      if (!is_null(attachment.texture))
       {
         view = reinterpret_cast<VulkanImage *>(attachment.texture)->get_view();
       }
@@ -777,7 +780,7 @@ namespace iaghi::backend
     if (info.depth_attachment)
     {
       VkImageView view = VK_NULL_HANDLE;
-      if (info.depth_attachment->texture)
+      if (!is_null(info.depth_attachment->texture))
       {
         view = reinterpret_cast<VulkanImage *>(info.depth_attachment->texture)->get_view();
       }
@@ -883,7 +886,7 @@ namespace iaghi::backend
   auto VulkanBackend::cmd_draw_indirect(CommandBuffer cmd, Buffer indirect_buffer, u64 offset, u32 draw_count,
                                         u32 stride) -> void
   {
-    if (!indirect_buffer)
+    if (is_null(indirect_buffer))
       return;
 
     const auto *impl = reinterpret_cast<VulkanBuffer *>(indirect_buffer);
@@ -893,7 +896,7 @@ namespace iaghi::backend
   auto VulkanBackend::cmd_draw_indexed_indirect(CommandBuffer cmd, Buffer indirect_buffer, u64 offset, u32 draw_count,
                                                 u32 stride) -> void
   {
-    if (!indirect_buffer)
+    if (is_null(indirect_buffer))
       return;
 
     const auto *impl = reinterpret_cast<VulkanBuffer *>(indirect_buffer);

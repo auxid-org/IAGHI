@@ -60,22 +60,24 @@ void main()
   {
     Window window("Hello triangle");
     if (window.handle() == nullptr)
-      return fail("no window: {}", SDL_GetError());
+      return fail("no window: {}", Window::last_error());
 
+    // SAFETY: the window was made before the device, so it is gone after it.
+    AU_UNSAFE const SurfaceOptions surface{.create = Window::create_surface, .user_data = window.handle()};
     auto device = AU_TRY(Device::create({
         .app_name = "Hello triangle",
         .has_validation = true,
         .width = Window::WIDTH,
         .height = Window::HEIGHT,
-        .create_surface = Window::create_surface,
-        .surface_user_data = window.handle(),
+        .surface = surface,
     }));
 
     const auto vertex_shader = AU_TRY(utils::create_shader_from_glsl(device, VERTEX_SHADER, ShaderStage::Vertex));
     const auto fragment_shader = AU_TRY(utils::create_shader_from_glsl(device, FRAGMENT_SHADER, ShaderStage::Fragment));
 
     const VertexBinding vertex_bindings[] = {{.binding = 0, .stride = sizeof(Vertex)}};
-    const VertexAttribute vertex_attributes[] = {
+    // SAFETY: offsetof only asks where a member is.
+    AU_UNSAFE const VertexAttribute vertex_attributes[] = {
         {.location = 0, .binding = 0, .format = Format::R32G32Float, .offset = offsetof(Vertex, position)},
         {.location = 1, .binding = 0, .format = Format::R32G32B32Float, .offset = offsetof(Vertex, color)},
     };
@@ -121,7 +123,7 @@ void main()
   }
 } // namespace
 
-int main()
+auto main() -> int
 {
   const auxid::MainThreadGuard guard;
 

@@ -133,7 +133,7 @@ extern "C"
   }
 }
 
-int main()
+auto main() -> int
 {
   auxid::initialize_main_thread();
   return 0;
