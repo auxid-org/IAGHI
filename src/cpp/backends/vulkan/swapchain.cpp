@@ -100,9 +100,11 @@ namespace ghi
 
     for (i32 i = 0; i < result.m_buffer_count; i++)
     {
-      VK_CALL(vkCreateSemaphore(device.m_handle, &semaphore_create_info, nullptr,
-                                &result.m_frames[i].render_finished_semaphore),
-              "Creating frame render finished semaphore");
+      // Only presenting waits for it, so without a surface nobody would.
+      if (device.m_surface != VK_NULL_HANDLE)
+        VK_CALL(vkCreateSemaphore(device.m_handle, &semaphore_create_info, nullptr,
+                                  &result.m_frames[i].render_finished_semaphore),
+                "Creating frame render finished semaphore");
       VK_CALL(vkCreateFence(device.m_handle, &fence_create_info, nullptr, &result.m_frames[i].in_use_fence),
               "Creating frame inflight fence");
       VK_CALL(

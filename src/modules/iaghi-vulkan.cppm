@@ -143,7 +143,7 @@ public:
     static auto create(VkDevice device, VmaAllocator allocator, VkFormat format, VkExtent3D extent,
                        VkImageUsageFlags usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
                        VkImageUsageFlags aspect_flags = VK_IMAGE_ASPECT_COLOR_BIT, u32 layer_count = 1,
-                       u32 mip_level_count = 1) -> Result<VulkanImage>;
+                       u32 mip_level_count = 1, ETextureType type = ETextureType::_2D) -> Result<VulkanImage>;
     auto destroy(VkDevice device, VmaAllocator allocator) -> void;
 
     [[nodiscard]] auto get_handle() const -> VkImage

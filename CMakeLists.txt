@@ -51,6 +51,7 @@ message(STATUS "IAGHI: Selected graphics backend: ${IAGHI_RESOLVED_BACKEND}")
 option(IAGHI_BUILD_UTILS "Build GHI Utils" ON)
 option(IAGHI_BUILD_UTILS_GLSL "Build GLSL-to-SPIR-V compiler in GHI Utils" ${IAGHI_BACKEND_VULKAN})
 option(IAGHI_BUILD_EXAMPLES "Build examples" ${IAGHI_IS_TOP_LEVEL})
+option(IAGHI_BUILD_TESTS "Build the tests (Vulkan only)" ${IAGHI_IS_TOP_LEVEL})
 
 include(cmake/find_deps.cmake)
 
@@ -59,5 +60,9 @@ add_subdirectory(src)
 if(IAGHI_BUILD_EXAMPLES)
     add_subdirectory(examples)
 endif ()
+
+if(IAGHI_BUILD_TESTS AND IAGHI_BACKEND_VULKAN AND IAGHI_BUILD_UTILS_GLSL)
+    add_subdirectory(tests)
+endif()
 
 include(cmake/docs.cmake)

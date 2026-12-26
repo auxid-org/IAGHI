@@ -33,8 +33,24 @@ namespace ghi
   using namespace au;
   auto VulkanImage::create(VkDevice device, VmaAllocator allocator, VkFormat format, VkExtent3D extent,
                            VkImageUsageFlags usage, VkImageUsageFlags aspect_flags, u32 layer_count,
-                           u32 mip_level_count) -> Result<VulkanImage>
+                           u32 mip_level_count, ETextureType type) -> Result<VulkanImage>
   {
+    if (type == ETextureType::Cube && (layer_count != 6 || extent.width != extent.height))
+      return fail("a cube image needs 6 square layers, and this one has {} of {}x{}", layer_count, extent.width,
+                  extent.height);
+    if (type == ETextureType::_2D && layer_count != 1)
+      return fail("a 2D image has one layer, and not {}; use ETextureType::_2DArray", layer_count);
+    if (type == ETextureType::_3D && layer_count != 1)
+      return fail("a 3D image has no layers; its depth says how many slices it has");
+
+    VkImageViewType view_type = VK_IMAGE_VIEW_TYPE_2D;
+    if (type == ETextureType::Cube)
+      view_type = VK_IMAGE_VIEW_TYPE_CUBE;
+    else if (type == ETextureType::_2DArray)
+      view_type = VK_IMAGE_VIEW_TYPE_2D_ARRAY;
+    else if (type == ETextureType::_3D)
+      view_type = VK_IMAGE_VIEW_TYPE_3D;
+
     VulkanImage result{};
 
     result.m_format = format;
@@ -45,7 +61,8 @@ namespace ghi
 
     VkImageCreateInfo create_info{
         .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
-        .imageType = VK_IMAGE_TYPE_2D,
+        .flags = type == ETextureType::Cube ? static_cast<VkImageCreateFlags>(VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT) : 0,
+        .imageType = type == ETextureType::_3D ? VK_IMAGE_TYPE_3D : VK_IMAGE_TYPE_2D,
         .format = format,
         .extent = extent,
         .mipLevels = mip_level_count,
@@ -59,7 +76,7 @@ namespace ghi
 
     VkImageViewCreateInfo view_create_info{
         .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
-        .viewType = (layer_count == 6) ? VK_IMAGE_VIEW_TYPE_CUBE : VK_IMAGE_VIEW_TYPE_2D,
+        .viewType = view_type,
         .format = create_info.format,
         .subresourceRange =
             {
@@ -118,7 +135,7 @@ namespace ghi
 
       auto image_res = VulkanImage::create(dev->m_handle, dev->m_allocator, map_format_enum_to_vk(desc.format),
                                            {desc.width, desc.height, desc.depth}, usage, aspect, desc.array_layers,
-                                           desc.mip_levels); // [IATODO]: Use ETextureType
+                                           desc.mip_levels, desc.type);
       if (!image_res.has_value())
       {
         for (u32 j = 0; j < i; ++j)
@@ -336,6 +353,7 @@ namespace ghi
           {
             int32_t mipWidth = impl->get_extent().width;
             int32_t mipHeight = impl->get_extent().height;
+            int32_t mipDepth = impl->get_extent().depth;
 
             VkFormatProperties formatProperties;
             vkGetPhysicalDeviceFormatProperties(dev->m_physical_device, impl->get_format(), &formatProperties);
@@ -358,14 +376,14 @@ namespace ghi
 
               VkImageBlit blit = {};
               blit.srcOffsets[0] = {0, 0, 0};
-              blit.srcOffsets[1] = {mipWidth, mipHeight, 1};
+              blit.srcOffsets[1] = {mipWidth, mipHeight, mipDepth};
               blit.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
               blit.srcSubresource.mipLevel = j - 1;
               blit.srcSubresource.baseArrayLayer = 0;
               blit.srcSubresource.layerCount = impl->get_layer_count();
 
               blit.dstOffsets[0] = {0, 0, 0};
-              blit.dstOffsets[1] = {mipWidth > 1 ? mipWidth / 2 : 1, mipHeight > 1 ? mipHeight / 2 : 1, 1};
+              blit.dstOffsets[1] = {std::max(1, mipWidth / 2), std::max(1, mipHeight / 2), std::max(1, mipDepth / 2)};
               blit.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
               blit.dstSubresource.mipLevel = j;
               blit.dstSubresource.baseArrayLayer = 0;
@@ -378,10 +396,9 @@ namespace ghi
                                    VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                                    VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, mipSubRange);
 
-              if (mipWidth > 1)
-                mipWidth /= 2;
-              if (mipHeight > 1)
-                mipHeight /= 2;
+              mipWidth = std::max(1, mipWidth / 2);
+              mipHeight = std::max(1, mipHeight / 2);
+              mipDepth = std::max(1, mipDepth / 2);
             }
 
             VkImageSubresourceRange lastMipRange = {};

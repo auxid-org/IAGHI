@@ -38,7 +38,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build libx11-dev libxcursor-dev libxrandr-dev libxinerama-dev libxi-dev libxext-dev libxfixes-dev libwayland-dev libxkbcommon-dev libxss-dev libxtst-dev libvulkan-dev
+          sudo apt-get install -y ninja-build libx11-dev libxcursor-dev libxrandr-dev libxinerama-dev libxi-dev libxext-dev libxfixes-dev libwayland-dev libxkbcommon-dev libxss-dev libxtst-dev libvulkan-dev mesa-vulkan-drivers vulkan-validationlayers
 
       - name: Install Clang ${{ matrix.clang }}
         run: |
@@ -55,6 +55,9 @@ jobs:
 
       - name: Build
         run: cmake --build --preset IAGHI-x64-linux --config Release
+
+      - name: Test
+        run: ctest --preset IAGHI-x64-linux --output-on-failure
 
   build-windows:
     runs-on: windows-latest

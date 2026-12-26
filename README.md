@@ -224,7 +224,12 @@ git clone --recursive https://github.com/auxid-org/iaghi.git
 cd iaghi
 cmake --preset IAGHI-x64-linux
 cmake --build --preset IAGHI-x64-linux --config Release
+ctest --preset IAGHI-x64-linux
 ```
+
+The [tests](tests/cpp/main.cpp) draw off-screen and look at the pixels, and fail if the Vulkan validation layer has
+something to say. They need that layer and a Vulkan driver, for which the software driver of Mesa is enough
+(`mesa-vulkan-drivers` and `vulkan-validationlayers` on Ubuntu).
 
 ### WebAssembly (WebGPU)
 

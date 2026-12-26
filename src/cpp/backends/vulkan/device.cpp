@@ -132,7 +132,7 @@ namespace ghi
     instance_create_info.pApplicationInfo = &application_info;
 
     if (instance_version < application_info.apiVersion)
-      return fail("IAVis requires graphics hardware that supports at least Vulkan API version '{}'",
+      return fail("IAGHI requires graphics hardware that supports at least Vulkan API version '{}'",
                   VULKAN_API_VERSION);
 
     VK_CALL(vkCreateInstance(&instance_create_info, nullptr, &result.m_instance), "Creating Vulkan instance");
@@ -237,12 +237,28 @@ namespace ghi
         .dynamicRendering = VK_TRUE,
     };
 
+    VkPhysicalDeviceVulkan12Features supported_vulkan12_features{
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
+    };
+    VkPhysicalDeviceFeatures2 supported_features2{
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
+        .pNext = &supported_vulkan12_features,
+    };
+    vkGetPhysicalDeviceFeatures2(result.m_physical_device, &supported_features2);
+
     VkPhysicalDeviceVulkan12Features enable_vulkan12_features{};
     enable_vulkan12_features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES;
     enable_vulkan12_features.pNext = &enable_vulkan13_features;
     enable_vulkan12_features.descriptorIndexing = VK_TRUE;
     enable_vulkan12_features.shaderSampledImageArrayNonUniformIndexing = VK_TRUE;
     enable_vulkan12_features.descriptorBindingStorageBufferUpdateAfterBind = VK_TRUE;
+    // Bindless images and uniform buffers, where the driver has them.
+    enable_vulkan12_features.descriptorBindingSampledImageUpdateAfterBind =
+        supported_vulkan12_features.descriptorBindingSampledImageUpdateAfterBind;
+    enable_vulkan12_features.descriptorBindingStorageImageUpdateAfterBind =
+        supported_vulkan12_features.descriptorBindingStorageImageUpdateAfterBind;
+    enable_vulkan12_features.descriptorBindingUniformBufferUpdateAfterBind =
+        supported_vulkan12_features.descriptorBindingUniformBufferUpdateAfterBind;
     enable_vulkan12_features.descriptorBindingPartiallyBound = VK_TRUE;
     enable_vulkan12_features.runtimeDescriptorArray = VK_TRUE;
 
@@ -324,6 +340,8 @@ namespace ghi
 
     VkDescriptorPoolSize pool_sizes[] = {{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, init_info.max_uniform_buffers},
                                          {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, init_info.max_storage_buffers},
+                                         {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, init_info.max_uniform_buffers},
+                                         {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC, init_info.max_storage_buffers},
                                          {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, init_info.max_sampled_images},
                                          {VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, init_info.max_sampled_images},
                                          {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, init_info.max_storage_images},

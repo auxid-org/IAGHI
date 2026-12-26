@@ -291,12 +291,14 @@ namespace ghi
     multisampling.sampleShadingEnable = VK_FALSE;
     multisampling.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
 
-    const auto color_blend_attachment = VulkanBackend::map_blend_mode_to_vk(desc.blend_mode);
+    // One for each color target, all with the same mode.
+    const Vec<VkPipelineColorBlendAttachmentState> color_blend_attachments(
+        std::max<usize>(1, desc.color_target_formats.size()), VulkanBackend::map_blend_mode_to_vk(desc.blend_mode));
     VkPipelineColorBlendStateCreateInfo color_blending{};
     color_blending.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
     color_blending.logicOpEnable = VK_FALSE;
-    color_blending.attachmentCount = 1;
-    color_blending.pAttachments = &color_blend_attachment;
+    color_blending.attachmentCount = static_cast<u32>(color_blend_attachments.size());
+    color_blending.pAttachments = color_blend_attachments.data();
 
     Vec<VkFormat> color_attachment_formats;
     VkFormat depth_attachment_format = VK_FORMAT_UNDEFINED;
