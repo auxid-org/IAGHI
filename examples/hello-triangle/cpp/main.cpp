@@ -7,23 +7,25 @@
 // A copy of this license is included in the LICENSE file at the root of this project,
 // and is also available at <https://www.apache.org/licenses/LICENSE-2.0>.
 
-#include <cstddef>
+#include "../../common/window.hpp"
 
 #include <auxid/macros.hpp>
 
-#include <SDL3/SDL.h>
-#include <SDL3/SDL_vulkan.h>
+#include <cstddef>
+#include <utility>
 
 import auxid;
 import iamath;
 import iaghi;
 import iaghi.utils;
 
-namespace ghi
-{
-  using namespace iamath;
+using namespace au;
+using namespace iaghi;
+using namespace iamath;
 
-  const auto VERTEX_SHADER_SRC = R"(
+namespace
+{
+  constexpr const char *VERTEX_SHADER = R"(
 #version 460
 layout(location = 0) in vec2 inPosition;
 layout(location = 1) in vec3 inColor;
@@ -37,7 +39,7 @@ void main()
 }
 )";
 
-  const auto FRAGMENT_SHADER_SRC = R"(
+  constexpr const char *FRAGMENT_SHADER = R"(
 #version 460
 layout(location = 0) in vec3 vColor;
 layout(location = 0) out vec4 outColor;
@@ -50,168 +52,83 @@ void main()
 
   struct Vertex
   {
-    vec2 pos;
+    vec2 position;
     vec3 color;
   };
 
-  auto main() -> Result<void>
+  auto run() -> Result<void>
   {
-    auto &logger = auxid::get_thread_logger();
+    Window window("Hello triangle");
+    if (window.handle() == nullptr)
+      return fail("no window: {}", SDL_GetError());
 
-    InitInfo init_info{
-        .app_name = "IAGHI Hello Triangle",
-        .validation_enabled = true,
-        .surface_width = 800,
-        .surface_height = 600,
-        .surface_creation_callback = [](void *instance_handle, void *user_data) -> void * {
-          VkSurfaceKHR surface;
-          const auto window = static_cast<SDL_Window *>(user_data);
-          SDL_Vulkan_CreateSurface(window, static_cast<VkInstance>(instance_handle), nullptr, &surface);
-          return surface;
-        },
-        .surface_creation_callback_user_data = nullptr,
+    auto device = AU_TRY(Device::create({
+        .app_name = "Hello triangle",
+        .has_validation = true,
+        .width = Window::WIDTH,
+        .height = Window::HEIGHT,
+        .create_surface = Window::create_surface,
+        .surface_user_data = window.handle(),
+    }));
+
+    const auto vertex_shader = AU_TRY(utils::create_shader_from_glsl(device, VERTEX_SHADER, ShaderStage::Vertex));
+    const auto fragment_shader = AU_TRY(utils::create_shader_from_glsl(device, FRAGMENT_SHADER, ShaderStage::Fragment));
+
+    const VertexBinding vertex_bindings[] = {{.binding = 0, .stride = sizeof(Vertex)}};
+    const VertexAttribute vertex_attributes[] = {
+        {.location = 0, .binding = 0, .format = Format::R32G32Float, .offset = offsetof(Vertex, position)},
+        {.location = 1, .binding = 0, .format = Format::R32G32B32Float, .offset = offsetof(Vertex, color)},
     };
-
-    SDL_Window *window{};
-
-    if (!SDL_Init(SDL_INIT_VIDEO))
-      return fail("failed to initialize SDL '{}'", SDL_GetError());
-
-    window = SDL_CreateWindow(init_info.app_name, init_info.surface_width, init_info.surface_height,
-                              SDL_WINDOW_RESIZABLE | SDL_WINDOW_VULKAN);
-
-    if (!window)
-      return fail("failed to create SDL window '{}'", SDL_GetError());
-
-    init_info.surface_creation_callback_user_data = window;
-    AU_TRY_VAR(const device, create_device(init_info));
-
-    AU_TRY_DISCARD(utils::initialize(device));
-
-    AU_TRY_VAR(const vertex_shader, utils::create_shader_from_glsl(device, VERTEX_SHADER_SRC, EShaderStage::Vertex));
-    AU_TRY_VAR(const fragment_shader,
-               utils::create_shader_from_glsl(device, FRAGMENT_SHADER_SRC, EShaderStage::Fragment));
-
-    VertexInputBinding vertex_input_binding{
-        .binding = 0,
-        .stride = sizeof(Vertex),
-        .input_rate = EInputRate::Vertex,
-    };
-
-    VertexInputAttribute vertex_input_attributes[2] = {
-        {.location = 0, .binding = 0, .format = EFormat::R32G32Float, .offset = offsetof(Vertex, pos)},
-        {.location = 1, .binding = 0, .format = EFormat::R32G32B32Float, .offset = offsetof(Vertex, color)},
-    };
-
-    GraphicsPipelineDesc pipeline_desc{
+    const auto pipeline = AU_TRY(device.create_graphics_pipeline({
         .vertex_shader = vertex_shader,
         .fragment_shader = fragment_shader,
+        .has_depth_test = false,
+        .cull_mode = CullMode::None,
+        .vertex_bindings = vertex_bindings,
+        .vertex_attributes = vertex_attributes,
+    }));
 
-        .cull_mode = ECullMode::None,
-
-        .binding_layouts = {},
-        .vertex_bindings = Span<const VertexInputBinding>(&vertex_input_binding, 1),
-        .vertex_attributes = Span<const VertexInputAttribute>(vertex_input_attributes),
-        .push_constant_ranges = {},
-    };
-    AU_TRY_VAR(const pipeline, create_graphics_pipeline(device, pipeline_desc));
-
-    destroy_shaders(device, span_from({vertex_shader, fragment_shader}));
-
-    au::Vec<Vertex> vertices = {
+    const Vertex vertices[] = {
         {{0.0f, -0.5f}, {1.0f, 0.0f, 0.0f}},
         {{0.5f, 0.5f}, {0.0f, 1.0f, 0.0f}},
         {{-0.5f, 0.5f}, {0.0f, 0.0f, 1.0f}},
     };
+    const auto vertex_buffer = AU_TRY(device.create_buffer({
+        .size = sizeof(vertices),
+        .usage = BufferUsage::Vertex,
+        .data = bytes_of(vertices),
+        .name = "vertices",
+    }));
 
-    AU_TRY_VAR(vertex_buffer,
-               utils::create_device_local_buffer(device, EBufferUsage::Vertex, sizeof(Vertex) * vertices.size(),
-                                                 vertices.data(), sizeof(Vertex) * vertices.size()));
-
-    SDL_ShowWindow(window);
-
-    logger.info("successfully initialized hello-triangle");
-
-    bool running = true;
-    while (running)
+    while (window.handle_events())
     {
-      SDL_Event event;
-      while (SDL_PollEvent(&event))
-      {
-        if ((event.type == SDL_EVENT_QUIT) ||
-            ((event.type == SDL_EVENT_KEY_DOWN) && (event.key.scancode == SDL_SCANCODE_ESCAPE)))
-          running = false;
-        else if (event.type == SDL_EVENT_WINDOW_RESIZED)
-        {
-          AU_TRY_DISCARD(resize_swapchain(device, event.window.data1, event.window.data2));
-        }
-      }
+      if (int width = 0, height = 0; window.take_new_size(width, height))
+        AU_TRY_DISCARD(device.resize(static_cast<u32>(width), static_cast<u32>(height)));
 
-      const auto cmd = begin_frame(device);
+      auto frame = AU_TRY(device.begin_frame());
+      if (!frame.has_value())
+        continue;
 
-      cmd_begin_pipeline(cmd, pipeline);
-
-      u32 width = 800, height = 600;
-      get_swapchain_extent(device, width, height);
-
-      ColorAttachment color_attachment{
-          .texture = nullptr,
-          .clear_color = {0.0f, 0.0f, 0.0f, 1.0f},
-          .load_op_clear = true,
-          .store_op_store = true,
-      };
-
-      RenderingInfo rendering_info{
-          .width = width,
-          .height = height,
-          .color_attachments = Span<const ColorAttachment>(&color_attachment, 1),
-          .depth_attachment = nullptr,
-      };
-
-      cmd_begin_rendering(device, cmd, rendering_info);
-
-      cmd_set_viewport(cmd, 0, 0, (f32) width, (f32) height);
-      cmd_set_scissor(cmd, 0, 0, width, height);
-
-      cmd_bind_vertex_buffers(cmd, 0, span_from({vertex_buffer}), span_from({u64{0}}));
-
-      cmd_draw(cmd, 3, 1, 0, 0);
-
-      cmd_end_rendering(cmd);
-
-      cmd_end_pipeline(cmd, pipeline);
-
-      end_frame(device);
+      const ColorAttachment screen[] = {{}};
+      frame->begin_render_pass({.colors = screen});
+      frame->bind_pipeline(pipeline);
+      frame->bind_vertex_buffer(0, vertex_buffer);
+      frame->draw(3);
+      frame->end_render_pass();
+      AU_TRY_DISCARD(std::move(*frame).end());
     }
-
-    wait_idle(device);
-
-    utils::shutdown(device);
-
-    destroy_pipeline(device, pipeline);
-
-    destroy_buffers(device, span_from({vertex_buffer}));
-
-    destroy_device(device);
-
-    logger.info("cleanly exited hello-triangle");
-
-    SDL_DestroyWindow(window);
-    SDL_Quit();
-
     return {};
   }
-} // namespace ghi
+} // namespace
 
 int main()
 {
-  au::auxid::MainThreadGuard _thread_guard;
+  const auxid::MainThreadGuard guard;
 
-  if (const auto res = ghi::main(); !res)
+  if (const auto result = run(); result.is_err())
   {
-    au::auxid::get_thread_logger().error("{}", res.error().describe());
-    return -1;
+    auxid::get_thread_logger().error("{}", result.unwrap_err().describe());
+    return 1;
   }
-
   return 0;
 }

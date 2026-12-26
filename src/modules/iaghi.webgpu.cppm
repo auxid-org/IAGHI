@@ -20,9 +20,9 @@ export module iaghi.webgpu;
 
 import auxid;
 import iaghi.backend;
-export import iaghi.definitions;
+export import iaghi.types;
 
-export namespace ghi
+export namespace iaghi::backend
 {
   inline constexpr u32 WEBGPU_NUM_FRAMES_BUFFERED = 3;
 
@@ -35,6 +35,8 @@ export namespace ghi
   class WebGPUBackend
   {
 public:
+    static constexpr bool HAS_PUSH_CONSTANTS = false;
+
     static auto create_device(const InitInfo &init_info) -> Result<Device>;
     static auto create_device_async(const InitInfo &init_info, std::function<void(Result<Device>)> on_complete) -> void;
     static auto destroy_device(Device device) -> void;
@@ -42,10 +44,8 @@ public:
     static auto create_buffers(Device device, Span<const BufferDesc> descs, Span<Buffer *const> out_handles)
         -> Result<void>;
     static auto destroy_buffers(Device device, Span<const Buffer> handles) -> void;
-    static auto map_frame_bound_buffer(Device device, Buffer buffer) -> void *;
-    static auto map_buffer(Device device, Buffer buffer) -> void *;
-    static auto unmap_buffer(Device device, Buffer buffer) -> void;
-    static auto invalidate_buffer(Device device, Buffer buffer) -> void;
+    static auto write_buffer(Device device, Buffer buffer, u64 offset, Span<const u8> bytes) -> Result<bool>;
+    static auto read_buffer(Device device, Buffer buffer, u64 offset, Span<u8> out) -> Result<void>;
 
     static auto create_images(Device device, Span<const ImageDesc> descs, Span<Image *const> out_handles)
         -> Result<void>;
@@ -63,10 +63,11 @@ public:
 
     static auto create_descriptor_tables(Device device, bool is_frame_bound, BindingLayout layout,
                                          Span<DescriptorTable *const> out_tables) -> Result<void>;
+    static auto destroy_descriptor_table(Device device, DescriptorTable table) -> void;
     static auto update_descriptor_tables(Device device, Span<const DescriptorUpdate> updates) -> void;
 
-    static auto create_shader(Device device, const void *spirv_code, usize size, EShaderStage stage) -> Result<Shader>;
-    static auto create_shader_from_wgsl(Device device, StringView wgsl_code, EShaderStage stage,
+    static auto create_shader(Device device, const void *spirv_code, usize size, ShaderStage stage) -> Result<Shader>;
+    static auto create_shader_from_wgsl(Device device, StringView wgsl_code, ShaderStage stage,
                                         const char *entry_point = "main") -> Result<Shader>;
     static auto destroy_shaders(Device device, Span<const Shader> shaders) -> void;
 
@@ -75,12 +76,12 @@ public:
     static auto destroy_pipeline(Device device, Pipeline pipeline) -> void;
 
     static auto resize_swapchain(Device device, u32 width, u32 height) -> Result<void>;
-    static auto get_swapchain_format(Device device) -> EFormat;
+    static auto get_swapchain_format(Device device) -> Format;
     static auto get_swapchain_extent(Device device, u32 &width, u32 &height) -> void;
     static auto get_swapchain_image_count(Device device) -> u32;
 
-    static auto begin_frame(Device device) -> CommandBuffer;
-    static auto end_frame(Device device) -> void;
+    static auto begin_frame(Device device) -> Result<CommandBuffer>;
+    static auto end_frame(Device device) -> Result<void>;
     static auto get_active_frame_index(Device device) -> u32;
 
     static auto copy_backbuffer_to_cpu(Device device, Span<u8> out_data) -> Result<void>;
@@ -130,22 +131,22 @@ public:
 public:
     static auto is_wgpu_depth_format(WGPUTextureFormat format) -> bool;
     static auto is_wgpu_depth_stencil_format(WGPUTextureFormat format) -> bool;
-    static auto map_format_enum_to_wgpu(EFormat format) -> WGPUTextureFormat;
-    static auto map_wgpu_to_format_enum(WGPUTextureFormat format) -> EFormat;
-    static auto map_vertex_format_enum_to_wgpu(EFormat format) -> WGPUVertexFormat;
-    static auto map_shader_stage_enum_to_wgpu(EShaderStage stage) -> WGPUShaderStage;
+    static auto map_format_enum_to_wgpu(Format format) -> WGPUTextureFormat;
+    static auto map_wgpu_to_format_enum(WGPUTextureFormat format) -> Format;
+    static auto map_vertex_format_enum_to_wgpu(Format format) -> WGPUVertexFormat;
+    static auto map_shader_stage_enum_to_wgpu(ShaderStage stage) -> WGPUShaderStage;
     static auto map_buffer_usage_enum_to_wgpu(u32 usage_flags) -> WGPUBufferUsage;
-    static auto map_input_rate_enum_to_wgpu(EInputRate rate) -> WGPUVertexStepMode;
-    static auto map_cull_mode_to_wgpu(ECullMode mode) -> WGPUCullMode;
-    static auto map_primitive_type_to_wgpu(EPrimitiveType type) -> WGPUPrimitiveTopology;
-    static auto map_blend_mode_to_wgpu(EBlendMode mode, WGPUBlendState &out_state) -> bool;
+    static auto map_input_rate_enum_to_wgpu(InputRate rate) -> WGPUVertexStepMode;
+    static auto map_cull_mode_to_wgpu(CullMode mode) -> WGPUCullMode;
+    static auto map_primitive_type_to_wgpu(PrimitiveType type) -> WGPUPrimitiveTopology;
+    static auto map_blend_mode_to_wgpu(BlendMode mode, WGPUBlendState &out_state) -> bool;
   };
 
   class WebGPUImage
   {
 public:
     static auto create(WGPUDevice device, WGPUTextureFormat format, WGPUExtent3D extent, WGPUTextureUsage usage,
-                       ETextureType type = ETextureType::_2D, u32 layer_count = 1, u32 mip_level_count = 1,
+                       ImageType type = ImageType::Image2D, u32 layer_count = 1, u32 mip_level_count = 1,
                        const char *debug_name = nullptr) -> Result<WebGPUImage>;
     auto destroy() -> void;
 
@@ -164,7 +165,7 @@ public:
       return m_format;
     }
 
-    [[nodiscard]] auto get_format_enum() const -> EFormat
+    [[nodiscard]] auto get_format_enum() const -> Format
     {
       return m_format_enum;
     }
@@ -184,7 +185,7 @@ public:
       return m_mip_level_count;
     }
 
-    [[nodiscard]] auto get_type() const -> ETextureType
+    [[nodiscard]] auto get_type() const -> ImageType
     {
       return m_type;
     }
@@ -193,11 +194,11 @@ private:
     WGPUTexture m_handle{nullptr};
     WGPUTextureView m_view{nullptr};
     WGPUTextureFormat m_format{WGPUTextureFormat_Undefined};
-    EFormat m_format_enum{EFormat::Undefined};
+    Format m_format_enum{Format::Undefined};
     WGPUExtent3D m_extent{};
     u32 m_layer_count{1};
     u32 m_mip_level_count{1};
-    ETextureType m_type{ETextureType::_2D};
+    ImageType m_type{ImageType::Image2D};
   };
 
   class WebGPUSwapchain
@@ -299,6 +300,7 @@ public:
     auto generate_mipmaps(WGPUCommandEncoder encoder, WebGPUImage &image) -> Result<void>;
 
     auto track_descriptor_table(WebGPUDescriptorTable *table) -> void;
+    auto untrack_descriptor_table(WebGPUDescriptorTable *table) -> void;
 
     // Wrap object creation in these so validation errors (bad WGSL, layout mismatches, ...) come back
     // as a failed Result. WebGPU never returns null for an invalid object, so a null check catches
@@ -417,9 +419,8 @@ public:
 
     auto destroy() -> void;
 
-    auto map(u32 frame_index) -> void *;
-    auto unmap() -> void;
-    auto invalidate() -> void;
+    auto write(u32 frame_index, u64 offset, Span<const u8> bytes) -> Result<bool>;
+    auto read(u64 offset, Span<u8> out) -> Result<void>;
 
 public:
     [[nodiscard]] auto get_device() -> WebGPUDevice &
@@ -470,8 +471,6 @@ private:
     bool m_is_dynamic{false};
     bool m_is_frame_bound{false};
     bool m_host_visible{false};
-    bool m_is_mapped{false};
-    u32 m_mapped_frame_index{0};
     WGPUBuffer m_handle{nullptr};
     WebGPUDevice &m_device_ref;
     Vec<u8> m_cpu_shadow{};
@@ -480,10 +479,10 @@ private:
   struct WebGPUShaderModule
   {
     WGPUShaderModule handle{nullptr};
-    EShaderStage stage{EShaderStage::Vertex};
+    ShaderStage stage{ShaderStage::Vertex};
     String entry_point{};
 
-    static auto create_wgsl(WebGPUDevice &device, StringView wgsl_code, EShaderStage stage, const char *entry_point)
+    static auto create_wgsl(WebGPUDevice &device, StringView wgsl_code, ShaderStage stage, const char *entry_point)
         -> Result<WebGPUShaderModule>;
     auto destroy() -> void;
   };
@@ -585,4 +584,4 @@ private:
   };
 
   static_assert(IAGHI_BACKEND<WebGPUBackend>, "Each backend must satisfy the IAGHI_BACKEND concept");
-} // namespace ghi
+} // namespace iaghi::backend

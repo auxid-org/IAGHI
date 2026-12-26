@@ -12,7 +12,7 @@
   </p>
 </div>
 
-IAGHI is a C++20 graphics and compute library over Vulkan 1.3 and WebGPU (WebAssembly via Emscripten `emdawnwebgpu`). It keeps the explicit parts of modern graphics APIs, such as pipelines, descriptor tables, command buffers and barriers, and takes care of device setup, memory allocation, the swapchain and per-frame synchronization. The API is free functions on opaque handles in the `ghi` namespace, from `import iaghi;`.
+IAGHI is a C++20 graphics and compute library over Vulkan 1.3 and WebGPU (WebAssembly via Emscripten `emdawnwebgpu`). It keeps the explicit parts of modern graphics APIs, such as pipelines, descriptor tables, command buffers and barriers, and takes care of device setup, memory allocation, the swapchain and per-frame synchronization. `import iaghi;` gives you a `Device` that makes everything else, and a `Frame` that records what to draw. Mistakes, such as using a buffer that was destroyed, are errors that say what is wrong, and not crashes.
 
 <div align="center">
   <table>
@@ -44,7 +44,7 @@ We're watching with curiosity how AI is shaping our industry. It's already a cor
 
 ## Status
 
-IAGHI has no stable API yet, so pin a commit. CI builds it for every platform, but has no GPU to run it on. Planned next:
+IAGHI has no stable API yet, so pin a commit. CI builds it for every platform, and runs the tests on Linux with a software driver. Planned next:
 
 - Native desktop WebGPU backend support (Dawn / `wgpu-native`)
 - A tool that generates pipeline layouts and descriptor sets from JSON
@@ -78,15 +78,14 @@ target_link_libraries(my_app PRIVATE IAGHI)
 ```cpp
 #include <auxid/macros.hpp>
 
-#include <utility>
-
 import auxid;
 import iaghi;
-import iaghi.utils; // optional: GLSL shaders, uploads, default textures
+import iaghi.utils; // optional: GLSL shaders, image files
 
 using namespace au;
+using namespace iaghi;
 
-const char *SHADER = R"(
+constexpr const char *SHADER = R"(
 #version 460
 layout(local_size_x = 64) in;
 layout(binding = 0) buffer Output { uint data[]; } result;
@@ -95,68 +94,43 @@ void main() { result.data[gl_GlobalInvocationID.x] = gl_GlobalInvocationID.x * 2
 
 auto run() -> Result<u32>
 {
-  AU_TRY_VAR(device, ghi::create_device({.app_name = "my_app", .surface_width = 1, .surface_height = 1}));
-  AU_TRY_DISCARD(ghi::utils::initialize(device));
+  auto device = AU_TRY(Device::create({.app_name = "my_app"}));
 
-  ghi::Buffer buffer{};
-  const ghi::BufferDesc buffer_desc{
-      .size_bytes = 64 * sizeof(u32),
-      .usage = ghi::EBufferUsage::StaticStorage,
-      .cpu_visible = true,
-  };
-  AU_TRY_DISCARD(ghi::create_buffers(device, ghi::span_from({buffer_desc}), ghi::span_from({&buffer})));
+  const auto buffer = AU_TRY(device.create_buffer({
+      .size = 64 * sizeof(u32),
+      .usage = BufferUsage::StaticStorage,
+      .is_cpu_visible = true,
+  }));
 
-  ghi::BindingLayout layout{};
-  const ghi::BindingLayoutEntry entries[] = {{
-      .binding = 0,
-      .count = 1,
-      .visibility = ghi::EShaderStage::Compute,
-      .type = ghi::EDescriptorType::StorageBuffer,
-  }};
-  AU_TRY_DISCARD(ghi::create_binding_layouts(
-      device, ghi::span_from({Span<const ghi::BindingLayoutEntry>(entries)}), ghi::span_from({&layout})));
+  const BindingLayoutEntry entries[] = {
+      {.binding = 0, .stages = ShaderStage::Compute, .type = BindingType::StorageBuffer}};
+  const auto layout = AU_TRY(device.create_binding_layout(entries));
+  const auto table = AU_TRY(device.create_descriptor_table(layout));
+  const DescriptorUpdate updates[] = {{.binding = 0, .buffer = buffer}};
+  AU_TRY_DISCARD(device.update_descriptor_table(table, updates));
 
-  ghi::DescriptorTable table{};
-  AU_TRY_DISCARD(ghi::create_descriptor_tables(device, false, layout, ghi::span_from({&table})));
-  ghi::update_descriptor_tables(device, ghi::span_from({ghi::DescriptorUpdate{
-                                            .table = table,
-                                            .binding = 0,
-                                            .buffer = buffer,
-                                        }}));
+  const auto shader = AU_TRY(utils::create_shader_from_glsl(device, SHADER, ShaderStage::Compute));
+  const BindingLayout layouts[] = {layout};
+  const auto pipeline = AU_TRY(device.create_compute_pipeline({.compute_shader = shader, .binding_layouts = layouts}));
 
-  AU_TRY_VAR(shader, ghi::utils::create_shader_from_glsl(device, SHADER, ghi::EShaderStage::Compute));
-  const ghi::ComputePipelineDesc pipeline_desc{
-      .compute_shader = shader,
-      .binding_layouts = Span<const ghi::BindingLayout>(&layout, 1),
-  };
-  AU_TRY_VAR(pipeline, ghi::create_compute_pipeline(device, pipeline_desc));
+  // Runs at once, and waits for the GPU. To draw, use device.begin_frame().
+  AU_TRY_DISCARD(device.execute([&](Commands &commands) {
+    commands.bind_pipeline(pipeline);
+    commands.bind_descriptor_table(0, table);
+    commands.dispatch(1);
+  }));
 
-  const auto cmd = ghi::begin_frame(device);
-  ghi::cmd_begin_pipeline(cmd, pipeline);
-  ghi::cmd_bind_descriptor_table(cmd, 0, pipeline, table, {});
-  ghi::cmd_dispatch(cmd, 1, 1, 1);
-  ghi::cmd_end_pipeline(cmd, pipeline);
-  ghi::end_frame(device);
-  ghi::wait_idle(device);
-
-  const u32 last = static_cast<const u32 *>(ghi::map_buffer(device, buffer))[63];
-  ghi::unmap_buffer(device, buffer);
-
-  ghi::utils::shutdown(device);
-  ghi::destroy_pipeline(device, pipeline);
-  ghi::destroy_shaders(device, ghi::span_from({shader}));
-  ghi::destroy_binding_layouts(device, ghi::span_from({layout}));
-  ghi::destroy_buffers(device, ghi::span_from({buffer}));
-  ghi::destroy_device(device);
+  u32 last = 0;
+  AU_TRY_DISCARD(device.read_buffer_into(buffer, writable_bytes_of(last), 63 * sizeof(u32)));
   return last;
 }
 
 auto main() -> int
 {
-  auxid::MainThreadGuard guard;
+  const auxid::MainThreadGuard guard;
   Logger &log = auxid::get_thread_logger();
 
-  auto last = run();
+  const auto last = run();
   if (last.is_err())
   {
     log.error("{}", last.unwrap_err().describe());
@@ -167,27 +141,29 @@ auto main() -> int
 }
 ```
 
-To draw to a window or canvas, set `surface_creation_callback` to a function that returns a `VkSurfaceKHR` (Vulkan) or a `WGPUSurface` (WebGPU). On Vulkan, any windowing library with Vulkan support works, and the native examples use SDL3; on WebGPU, pass a canvas selector via `WGPUEmscriptenSurfaceSourceCanvasHTMLSelector`. Without the callback, IAGHI renders off-screen and `copy_backbuffer_to_cpu` reads the image back.
+Nothing has to be destroyed by hand: the device ends what it made. If you do it earlier, with `destroy_buffer()` for example, IAGHI waits until the GPU has finished with it.
 
-`span_from({...})` is for arguments, because the list it points to only lives until the end of the statement. If you keep a span in a description struct, as `pipeline_desc` does above, point it at a variable.
+To draw to a window or canvas, set `create_surface` to a function that returns a `VkSurfaceKHR` (Vulkan) or a `WGPUSurface` (WebGPU). On Vulkan, any windowing library with Vulkan support works, and the native examples use SDL3; on WebGPU, pass a canvas selector via `WGPUEmscriptenSurfaceSourceCanvasHTMLSelector`. Without it, IAGHI renders off-screen, and `read_screen_into()` gives you the picture.
 
 IAGHI and everything linked into it use Auxid's compile flags: no exceptions and no RTTI. They must also share one C++ standard. The default is C++20, so set `CMAKE_CXX_STANDARD` before `FetchContent_MakeAvailable` if you want a newer one. `auxid_setup_project()` turns CMake's module scanning off, which is why the target turns it back on.
 
 ## What's in it
 
-- Buffers, images and samplers, created and destroyed in batches. Images can generate their mipmaps, and block-compressed formats are supported.
+- Buffers, images and samplers. Images can have mip maps made for them, and block-compressed formats are supported.
 - Binding layouts and descriptor tables. Frame-bound buffers and tables hold one copy per frame in flight.
-- Graphics and compute pipelines from SPIR-V (Vulkan) or WGSL (WebGPU via `create_shader_from_wgsl`). `iaghi.utils` also compiles GLSL on Vulkan.
-- Dynamic rendering to the swapchain or to your own images, with no render pass objects.
-- Synchronous (`create_device`) and callback-based asynchronous (`create_device_async`) initialization for browser WebGPU apps without Asyncify overhead.
-- Barriers written as a change from one `EResourceState` to another.
+- Graphics and compute pipelines from SPIR-V (Vulkan) or WGSL (WebGPU). `iaghi.utils` also compiles GLSL on Vulkan.
+- Dynamic rendering to the screen or to your own images, with no render pass objects.
+- Ids instead of pointers. An id of something that was destroyed is an error wherever it is used, and never means something newer.
+- Errors at the end of a frame: after a mistake, the rest of the commands is ignored, and `end()` says what the first one was.
+- `Device::create()`, and `Device::create_async()` for browser apps without Asyncify.
+- Barriers written as a change from one `ResourceState` to another.
 - Device selection that prefers a discrete GPU, then an integrated one, then a virtual one.
 
 | Module | Contents |
 | --- | --- |
 | [`iaghi`](src/modules/iaghi.cppm) | The API |
-| [`iaghi.definitions`](src/modules/iaghi-definitions.cppm) | Handles, enums and descriptions. Exported by `iaghi` |
-| [`iaghi.utils`](src/modules/iaghi-utils.cppm) | GLSL to SPIR-V (optional via `-DIAGHI_BUILD_UTILS_GLSL=ON/OFF`), image files, staging uploads, default image and sampler. Turn it off with `-DIAGHI_BUILD_UTILS=OFF` |
+| [`iaghi.types`](src/modules/iaghi.types.cppm) | Formats and the other enums. Exported by `iaghi` |
+| [`iaghi.utils`](src/modules/iaghi.utils.cppm) | GLSL to SPIR-V (optional via `-DIAGHI_BUILD_UTILS_GLSL=ON/OFF`) and image files. Turn it off with `-DIAGHI_BUILD_UTILS=OFF` |
 
 The API reference is at [docs.iasoft.dev/iaghi](https://docs.iasoft.dev/iaghi).
 
@@ -197,10 +173,10 @@ IAGHI includes a WebGPU backend targeting standard `webgpu.h` via Emscripten's `
 
 Key differences when targeting WebGPU:
 
-- **Initialization:** Use `ghi::create_device_async(init_info, callback)` for zero-overhead browser apps (no Asyncify required). Synchronous `ghi::create_device`, `ghi::wait_idle`, `ghi::invalidate_buffer`, and `ghi::copy_backbuffer_to_cpu` also work when linking with `-sASYNCIFY=1` (or `-sJSPI=1`), which enables WebGPU `TimedWaitAny`.
-- **Shaders:** Provide WGSL via `ghi::create_shader_from_wgsl(device, wgsl, stage, entry_point)`. A single WGSL module can host multiple entry points (e.g., `vs_main` and `fs_main`). `IAGHI_BUILD_UTILS_GLSL` defaults to `OFF` on WebGPU so `glslang` and `SPIRV-Tools` are not pulled into WASM builds.
-- **Descriptors & pipelines:** Use separate `EDescriptorType::SampledImage` and `EDescriptorType::Sampler` bindings instead of `CombinedImageSampler`, mark read-only storage buffers with `BindingLayoutEntry::read_only = true`, and use `FrameBoundUniform` / `DynamicUniformBuffer` instead of push constants. Unsupported WebGPU features (push constants, bindless arrays, `CombinedImageSampler`, non-`Fill` polygon modes) return descriptive errors.
-- **GPU-to-CPU readback:** Call `ghi::invalidate_buffer(device, buffer)` before `ghi::map_buffer` when reading back GPU-written storage buffer data.
+- **Initialization:** Use `Device::create_async(options, on_done)` for browser apps without Asyncify. `Device::create()`, `wait_idle()`, `read_buffer_into()` and `read_screen_into()` work when linking with `-sASYNCIFY=1` (or `-sJSPI=1`), which enables WebGPU `TimedWaitAny`.
+- **Shaders:** Provide WGSL via `device.create_shader_from_wgsl(code, stage, entry_point)`. One text can have several entry points (e.g., `vs_main` and `fs_main`). `IAGHI_BUILD_UTILS_GLSL` defaults to `OFF` on WebGPU so `glslang` and `SPIRV-Tools` are not pulled into WASM builds.
+- **Descriptors & pipelines:** Use separate `BindingType::SampledImage` and `BindingType::Sampler` bindings instead of `CombinedImageSampler`, mark read-only storage buffers with `BindingLayoutEntry::is_read_only`, and use `BufferUsage::FrameBoundUniform` instead of push constants. What WebGPU does not have (push constants, bindless arrays, `CombinedImageSampler`, non-`Fill` polygon modes, mip maps of 3D images) gives an error that says so.
+- **Writing buffers:** The offset and the size must be multiples of 4.
 - **Pthreads / COOP & COEP:** IAGHI takes `-pthread` from the `libauxid` target. By default LibAuxid builds WebAssembly with pthreads, so serve the examples with `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` so `SharedArrayBuffer` is enabled. Configure with `-DAUXID_WASM_THREADS=OFF` for a single-threaded build that needs neither header.
 
 ## Examples
@@ -260,7 +236,7 @@ Then open `http://localhost:8080/webgpu-rotating-cube.html` or `http://localhost
 
 The native examples use SDL3, which needs the [usual X11 and Wayland packages](https://wiki.libsdl.org/SDL3/README-linux#build-dependencies) on Linux. Wayland surfaces aren't supported yet, so on a Wayland desktop run them through XWayland with `SDL_VIDEODRIVER=x11`.
 
-[CI](.github/workflows/ci.yaml) runs on every push and pull request to `main`. It builds the library and the examples with Clang 21 and 23 on Linux x64, the newest Clang on Windows x64, and Emscripten WebAssembly (WebGPU). It has no GPU, so it doesn't run them. [CMakePresets.json](CMakePresets.json) has presets for more targets that CI doesn't cover.
+[CI](.github/workflows/ci.yaml) runs on every push and pull request to `main`. It builds the library and the examples with Clang 21 and 23 on Linux x64, the newest Clang on Windows x64, and Emscripten WebAssembly (WebGPU). It runs the tests on Linux with Mesa's software driver, but not the examples. [CMakePresets.json](CMakePresets.json) has presets for more targets that CI doesn't cover.
 
 After changing code, commit it and run `python3 tools/authorship_map.py` to update the [AI-Human Map](AI-Human-Map.md). CI checks that it is up to date.
 

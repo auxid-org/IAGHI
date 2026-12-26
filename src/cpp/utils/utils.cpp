@@ -6,13 +6,13 @@
 // This source code is licensed under the Apache License, Version 2.0.
 // A copy of this license is included in the LICENSE file at the root of this project,
 // and is also available at <https://www.apache.org/licenses/LICENSE-2.0>.
-
 module;
 
 #define STBIDEF static
 #define STB_IMAGE_IMPLEMENTATION
 
-#include <cstring>
+#include <memory>
+#include <vector>
 
 #include <auxid/macros.hpp>
 
@@ -24,283 +24,117 @@ module;
 
 #include <stb_image.h>
 
-#include <algorithm>
-#include <cmath>
-
 import auxid;
 
 module iaghi.utils;
 
-namespace ghi::utils
+namespace iaghi::utils
 {
   using namespace au;
 
-  namespace
+  auto create_image_from_rgba(Device &device, u32 width, u32 height, Span<const u8> texels,
+                              const RgbaImageOptions &options) -> Result<Image>
   {
-    constexpr usize FIRST_STAGING_BUFFER_SIZE = 64 * 1024;
-
-    /// What initialize makes for a device.
-    struct Helpers
-    {
-      Device device{};
-      Buffer staging_buffer{};
-      usize staging_buffer_size{};
-      Image default_image{};
-      Sampler default_sampler{};
-    };
-
-    // One entry for each device, so that a program can have more than one.
-    Vec<Helpers> g_helpers;
-
-    auto find_helpers(Device device) -> Helpers *
-    {
-      for (Helpers &helpers : g_helpers)
-      {
-        if (helpers.device == device)
-          return &helpers;
-      }
-      return nullptr;
-    }
-
-    // A staging buffer with room for `size` bytes.
-    auto staging_buffer_for(Device device, usize size) -> Result<Buffer>
-    {
-      Helpers *const helpers = find_helpers(device);
-      if (!helpers)
-        return fail("call ghi::utils::initialize for this device first");
-
-      if (helpers->staging_buffer && helpers->staging_buffer_size >= size)
-        return helpers->staging_buffer;
-
-      Buffer larger{};
-      const BufferDesc buffer_desc{
-          .size_bytes = size,
-          .usage = EBufferUsage::TransferSrc,
-          .cpu_visible = true,
-      };
-      AU_TRY_DISCARD(ghi::create_buffers(device, span_from({buffer_desc}), span_from({&larger})));
-
-      if (helpers->staging_buffer)
-        ghi::destroy_buffers(device, span_from({helpers->staging_buffer}));
-      helpers->staging_buffer = larger;
-      helpers->staging_buffer_size = size;
-      return larger;
-    }
-  } // namespace
-
-  auto initialize(Device device) -> Result<void>
-  {
-    if (find_helpers(device))
-      return fail("ghi::utils::initialize was already called for this device");
-
-#if defined(IAGHI_HAS_GLSLANG)
-    glslang::InitializeProcess(); // counts its calls
-#endif
-    g_helpers.push_back(Helpers{.device = device});
-
-    AU_TRY_DISCARD(staging_buffer_for(device, FIRST_STAGING_BUFFER_SIZE));
-
-    ghi::SamplerDesc sampler_desc{
-        .linear_filter = false,
-        .repeat_uv = true,
-    };
-    AU_TRY_DISCARD(
-        ghi::create_samplers(device, span_from({sampler_desc}), span_from({&find_helpers(device)->default_sampler})));
-
-    { // Default Image
-      const u32 width = 32;
-      const u32 height = 32;
-      const u32 checker_size = 4;
-
-      Vec<u8> rgba_data(width * height * 4);
-
-      for (u32 y = 0; y < height; ++y)
-      {
-        for (u32 x = 0; x < width; ++x)
-        {
-          bool is_violet = ((x / checker_size) % 2) == ((y / checker_size) % 2);
-
-          u32 index = (y * width + x) * 4;
-
-          if (is_violet)
-          {
-            rgba_data[index + 0] = 255;
-            rgba_data[index + 1] = 0;
-            rgba_data[index + 2] = 255;
-            rgba_data[index + 3] = 255;
-          }
-          else
-          {
-            rgba_data[index + 0] = 255;
-            rgba_data[index + 1] = 255;
-            rgba_data[index + 2] = 255;
-            rgba_data[index + 3] = 255;
-          }
-        }
-      }
-
-      AU_TRY_VAR(img, create_image_from_rgba(device, width, height, rgba_data.data(), EFormat::R8G8B8A8Unorm));
-      find_helpers(device)->default_image = img;
-    }
-
-    return {};
-  }
-
-  auto shutdown(Device device) -> void
-  {
-    Helpers *const helpers = find_helpers(device);
-    if (!helpers)
-      return;
-
-    if (helpers->default_image)
-      ghi::destroy_images(device, span_from({helpers->default_image}));
-    if (helpers->default_sampler)
-      ghi::destroy_samplers(device, span_from({helpers->default_sampler}));
-    if (helpers->staging_buffer)
-      ghi::destroy_buffers(device, span_from({helpers->staging_buffer}));
-    g_helpers.erase(g_helpers.begin() + (helpers - g_helpers.data()));
-
-#if defined(IAGHI_HAS_GLSLANG)
-    glslang::FinalizeProcess();
-#endif
-  }
-
-  auto create_device_local_buffer(Device device, EBufferUsage usage, usize size, const void *initial_data,
-                                  usize initial_data_size) -> Result<Buffer>
-  {
-    AU_TRY_VAR(staging_buffer, staging_buffer_for(device, initial_data_size));
-
-    Buffer buffer;
-    BufferDesc buffer_desc{
-        .size_bytes = size,
-        .usage = usage,
-        .cpu_visible = false,
-    };
-    AU_TRY_DISCARD(ghi::create_buffers(device, span_from({buffer_desc}), span_from({&buffer})));
-
-    if (!initial_data)
-      return buffer;
-
-    const auto ptr = ghi::map_buffer(device, staging_buffer);
-    memcpy(ptr, initial_data, initial_data_size);
-    ghi::unmap_buffer(device, staging_buffer);
-
-    AU_TRY_DISCARD(ghi::execute_single_time_commands(device, [&](CommandBuffer cmd) {
-      ghi::cmd_copy_buffer(cmd, staging_buffer, buffer, initial_data_size, 0, 0);
-    }));
-
-    return buffer;
-  }
-
-  auto get_default_image(Device device) -> Image
-  {
-    const Helpers *const helpers = find_helpers(device);
-    return helpers ? helpers->default_image : Image{};
-  }
-
-  auto get_default_sampler(Device device) -> Sampler
-  {
-    const Helpers *const helpers = find_helpers(device);
-    return helpers ? helpers->default_sampler : Sampler{};
-  }
-
-  auto create_image_from_file(Device device, const char *filepath, EFormat format, bool generate_mipmaps)
-      -> Result<Image>
-  {
-    i32 w, h, nr;
-    const auto data = stbi_load(filepath, &w, &h, &nr, STBI_rgb_alpha);
-    if (!data)
-      return fail("failed to load image");
-    const auto result = create_image_from_rgba(device, w, h, data, format, generate_mipmaps);
-    stbi_image_free(data);
-    return result;
-  }
-
-  auto create_image_from_rgba(Device device, u32 width, u32 height, const u8 *rgba_data, EFormat format,
-                              bool generate_mipmaps) -> Result<Image>
-  {
-    Image image;
-    u32 mip_levels = generate_mipmaps ? static_cast<u32>(std::floor(std::log2(std::max(width, height)))) + 1 : 1;
-    const ImageDesc desc{
+    const auto image = AU_TRY(device.create_image({
         .width = width,
         .height = height,
-        .mip_levels = mip_levels,
-        .format = format,
-        .array_layers = 1,         // [IATODO]
-        .type = ETextureType::_2D, // [IATODO]
-    };
-    AU_TRY_DISCARD(ghi::create_images(device, span_from({desc}), span_from({&image})));
-
-    AU_TRY_DISCARD(ghi::upload_image_data(device, span_from({image}), span_from({rgba_data}), generate_mipmaps));
-
+        .mip_level_count = options.has_mip_maps ? mip_level_count_of(width, height) : 1,
+        .format = options.format,
+        .name = options.name,
+    }));
+    if (auto uploaded = device.upload_image(image, texels, options.has_mip_maps); uploaded.is_err())
+    {
+      device.destroy_image(image);
+      return fail(std::move(uploaded).unwrap_err());
+    }
     return image;
   }
 
-  auto create_shader_from_glsl(Device device, const char *glsl, EShaderStage stage, const char *entry_point)
-      -> Result<Shader>
+  auto load_image(Device &device, StringView path, const RgbaImageOptions &options) -> Result<Image>
   {
-#if defined(IAGHI_HAS_GLSLANG)
-    const auto map_stage_to_glslang = [](EShaderStage stage) {
-      switch (stage)
+    const String path_text(path);
+    int width = 0;
+    int height = 0;
+    int channel_count = 0;
+    const std::unique_ptr<u8, void (*)(void *)> texels(
+        stbi_load(path_text.c_str(), &width, &height, &channel_count, STBI_rgb_alpha), stbi_image_free);
+    if (!texels)
+      return fail(Status::IoError, "cannot load the image {}: {}", path, stbi_failure_reason());
+    const usize size = static_cast<usize>(width) * static_cast<usize>(height) * 4;
+    return create_image_from_rgba(device, static_cast<u32>(width), static_cast<u32>(height),
+                                  Span<const u8>(texels.get(), size), options);
+  }
+
+  auto create_checkerboard_image(Device &device) -> Result<Image>
+  {
+    constexpr u32 SIZE = 32;
+    constexpr u32 TILE_SIZE = 4;
+    Vec<u8> texels(static_cast<usize>(SIZE) * SIZE * 4, u8{255});
+    for (u32 y = 0; y < SIZE; ++y)
+    {
+      for (u32 x = 0; x < SIZE; ++x)
       {
-      case EShaderStage::Vertex:
-        return EShLangVertex;
-      case EShaderStage::Fragment:
-        return EShLangFragment;
-      case EShaderStage::Compute:
-        return EShLangCompute;
-      default:
-        return EShLangVertex;
+        if ((x / TILE_SIZE + y / TILE_SIZE) % 2 == 0)
+          texels[(y * SIZE + x) * 4 + 1] = 0;
+      }
+    }
+    return create_image_from_rgba(device, SIZE, SIZE, bytes_of(texels),
+                                  {.format = Format::R8G8B8A8Unorm, .name = "checkerboard"});
+  }
+
+#if defined(IAGHI_HAS_GLSLANG)
+  namespace
+  {
+    // glslang counts how often it was started.
+    struct Compiler
+    {
+      Compiler()
+      {
+        glslang::InitializeProcess();
+      }
+
+      ~Compiler()
+      {
+        glslang::FinalizeProcess();
       }
     };
+  } // namespace
 
-    EShLanguage glslang_stage = map_stage_to_glslang(stage);
-    glslang::TShader shader(glslang_stage);
+  auto create_shader_from_glsl(Device &device, StringView code, ShaderStage stage) -> Result<Shader>
+  {
+    static const Compiler s_compiler;
 
-    shader.setStrings(&glsl, 1);
-    shader.setEntryPoint(entry_point);
-
-    shader.setEnvInput(glslang::EShSourceGlsl, glslang_stage, glslang::EShClientVulkan, 100);
+    const EShLanguage language = stage == ShaderStage::Vertex     ? EShLangVertex
+                                 : stage == ShaderStage::Fragment ? EShLangFragment
+                                                                  : EShLangCompute;
+    glslang::TShader shader(language);
+    const char *const text = code.data();
+    const int length = static_cast<int>(code.size());
+    shader.setStringsWithLengths(&text, &length, 1);
+    shader.setEntryPoint("main");
+    shader.setEnvInput(glslang::EShSourceGlsl, language, glslang::EShClientVulkan, 100);
     shader.setEnvClient(glslang::EShClientVulkan, glslang::EShTargetVulkan_1_0);
     shader.setEnvTarget(glslang::EShTargetSpv, glslang::EShTargetSpv_1_0);
 
-    const TBuiltInResource *resources = GetDefaultResources();
-    EShMessages messages = static_cast<EShMessages>(EShMsgSpvRules | EShMsgVulkanRules);
-
-    if (!shader.parse(resources, 100, false, messages))
-    {
-      return fail("shader parsing failed:\n{}\n{}", shader.getInfoLog(), shader.getInfoDebugLog());
-    }
+    const auto messages = static_cast<EShMessages>(EShMsgSpvRules | EShMsgVulkanRules);
+    if (!shader.parse(GetDefaultResources(), 100, false, messages))
+      return fail(Status::ParseError, "the shader is wrong:\n{}{}", shader.getInfoLog(), shader.getInfoDebugLog());
 
     glslang::TProgram program;
     program.addShader(&shader);
-
     if (!program.link(messages))
-    {
-      return fail("shader linking failed:\n{}\n{}", program.getInfoLog(), program.getInfoDebugLog());
-    }
+      return fail(Status::ParseError, "the shader cannot be linked:\n{}{}", program.getInfoLog(),
+                  program.getInfoDebugLog());
 
-    std::vector<uint32_t> spirv;
-    glslang::SpvOptions spv_options;
-    spv_options.generateDebugInfo = false;
-    spv_options.disableOptimizer = false;
-    spv_options.optimizeSize = false;
-
-    glslang::GlslangToSpv(*program.getIntermediate(glslang_stage), spirv, &spv_options);
-
-    const auto size_bytes = spirv.size() * sizeof(uint32_t);
-    const auto shader_obj = create_shader(device, spirv.data(), size_bytes, stage);
-
-    if (!shader_obj)
-      return fail("failed to create shader");
-
-    return *shader_obj;
-#else
-    AU_UNUSED(device);
-    AU_UNUSED(glsl);
-    AU_UNUSED(stage);
-    AU_UNUSED(entry_point);
-    return fail("GLSL shader compilation is disabled (build with -DIAGHI_BUILD_UTILS_GLSL=ON or use WGSL on WebGPU)");
-#endif
+    std::vector<unsigned int> spirv;
+    glslang::SpvOptions options;
+    glslang::GlslangToSpv(*program.getIntermediate(language), spirv, &options);
+    return device.create_shader_from_spirv(Span<const u32>(spirv.data(), spirv.size()), stage);
   }
-} // namespace ghi::utils
+#else
+  auto create_shader_from_glsl(Device &, StringView, ShaderStage) -> Result<Shader>
+  {
+    return fail(Status::Unsupported, "IAGHI was built without IAGHI_BUILD_UTILS_GLSL. On the web, use WGSL");
+  }
+#endif
+} // namespace iaghi::utils

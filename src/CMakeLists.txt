@@ -1,14 +1,15 @@
 add_library(IAGHI STATIC
-        cpp/iaghi.cpp
+        cpp/commands.cpp
+        cpp/device.cpp
 )
 
 set(IAGHI_PUBLIC_MODULE_FILES
-        modules/iaghi-definitions.cppm
+        modules/iaghi.types.cppm
         modules/iaghi.cppm
 )
 
 set(IAGHI_INTERNAL_MODULE_FILES
-        modules/iaghi-backend.cppm
+        modules/iaghi.backend.cppm
 )
 
 if(IAGHI_BACKEND_VULKAN)
@@ -20,7 +21,7 @@ if(IAGHI_BACKEND_VULKAN)
             cpp/backends/vulkan/image.cpp
             cpp/backends/vulkan/swapchain.cpp
     )
-    list(APPEND IAGHI_INTERNAL_MODULE_FILES modules/iaghi-vulkan.cppm)
+    list(APPEND IAGHI_INTERNAL_MODULE_FILES modules/iaghi.vulkan.cppm)
     target_compile_definitions(IAGHI PRIVATE IAGHI_BACKEND_VULKAN=1)
     target_link_libraries(IAGHI PRIVATE
             volk::volk
@@ -35,7 +36,7 @@ elseif(IAGHI_BACKEND_WEBGPU)
             cpp/backends/webgpu/image.cpp
             cpp/backends/webgpu/swapchain.cpp
     )
-    list(APPEND IAGHI_INTERNAL_MODULE_FILES modules/iaghi-webgpu.cppm)
+    list(APPEND IAGHI_INTERNAL_MODULE_FILES modules/iaghi.webgpu.cppm)
     target_compile_definitions(IAGHI PRIVATE IAGHI_BACKEND_WEBGPU=1)
 
     if(EMSCRIPTEN)
@@ -70,7 +71,7 @@ endif()
 
 if(IAGHI_BUILD_UTILS)
     target_sources(IAGHI PRIVATE cpp/utils/utils.cpp)
-    list(APPEND IAGHI_PUBLIC_MODULE_FILES modules/iaghi-utils.cppm)
+    list(APPEND IAGHI_PUBLIC_MODULE_FILES modules/iaghi.utils.cppm)
     target_link_libraries(IAGHI PUBLIC STB_CMake)
 
     if(IAGHI_BUILD_UTILS_GLSL)

@@ -10,6 +10,7 @@
 module;
 
 #include <cassert>
+#include <memory>
 #include <span>
 #include <utility>
 
@@ -24,12 +25,13 @@ import auxid;
 module iaghi.vulkan;
 
 import auxid;
-import iaghi.definitions;
+import iaghi.types;
+import iaghi.backend;
 
-namespace ghi
+namespace iaghi::backend
 {
   using namespace au;
-  auto map_vertex_bindings_vk(const VertexInputBinding *bindings, u32 count) -> Vec<VkVertexInputBindingDescription>
+  auto map_vertex_bindings_vk(const VertexBinding *bindings, u32 count) -> Vec<VkVertexInputBindingDescription>
   {
     if (!bindings || count == 0)
       return Vec<VkVertexInputBindingDescription>();
@@ -44,7 +46,7 @@ namespace ghi
     return result;
   }
 
-  auto map_vertex_attributes_vk(const VertexInputAttribute *attributes, u32 count)
+  auto map_vertex_attributes_vk(const VertexAttribute *attributes, u32 count)
       -> Vec<VkVertexInputAttributeDescription>
   {
     if (!attributes || count == 0)
@@ -108,7 +110,7 @@ namespace ghi
       b.binding = entry.binding;
       b.descriptorType = VulkanBackend::map_descriptor_type_enum_to_vk(entry.type);
       b.descriptorCount = entry.count;
-      b.stageFlags = VulkanBackend::map_shader_stage_enum_to_vk(entry.visibility);
+      b.stageFlags = VulkanBackend::map_shader_stage_enum_to_vk(entry.stages);
       b.pImmutableSamplers = nullptr; // [IATODO] Support immutable samplers
       bindings.push_back(b);
 
@@ -221,7 +223,8 @@ namespace ghi
   auto VulkanGraphicsPipeline::create(VulkanDevice &device, const GraphicsPipelineDesc &desc)
       -> Result<VulkanGraphicsPipeline *>
   {
-    auto result = new VulkanGraphicsPipeline();
+    auto owner = std::unique_ptr<VulkanGraphicsPipeline>(new VulkanGraphicsPipeline());
+    auto *const result = owner.get();
 
     result->m_device = &device;
 
@@ -349,10 +352,15 @@ namespace ghi
         .layout = result->m_layout.handle,
     };
 
-    VK_CALL(vkCreateGraphicsPipelines(device.get_handle(), nullptr, 1, &create_info, nullptr, &result->m_handle),
-            "Creating graphics pipeline");
+    if (const auto made = vk_check(vkCreateGraphicsPipelines(device.get_handle(), nullptr, 1, &create_info, nullptr, &result->m_handle),
+                                   "Creating graphics pipeline");
+        !made)
+    {
+      result->m_layout.destroy(device);
+      return fail(made.error());
+    }
 
-    return result;
+    return owner.release();
   }
 
   auto VulkanGraphicsPipeline::destroy(VulkanDevice &device) -> void
@@ -373,7 +381,8 @@ namespace ghi
   auto VulkanComputePipeline::create(VulkanDevice &device, const ComputePipelineDesc &desc)
       -> Result<VulkanComputePipeline *>
   {
-    auto result = new VulkanComputePipeline();
+    auto owner = std::unique_ptr<VulkanComputePipeline>(new VulkanComputePipeline());
+    auto *const result = owner.get();
 
     result->m_device = &device;
 
@@ -401,10 +410,15 @@ namespace ghi
         .layout = result->m_layout.handle,
     };
 
-    VK_CALL(vkCreateComputePipelines(device.get_handle(), nullptr, 1, &create_info, nullptr, &result->m_handle),
-            "Creating compute pipeline");
+    if (const auto made = vk_check(vkCreateComputePipelines(device.get_handle(), nullptr, 1, &create_info, nullptr, &result->m_handle),
+                                   "Creating compute pipeline");
+        !made)
+    {
+      result->m_layout.destroy(device);
+      return fail(made.error());
+    }
 
-    return result;
+    return owner.release();
   }
 
   auto VulkanComputePipeline::destroy(VulkanDevice &device) -> void
@@ -487,6 +501,15 @@ namespace ghi
     }
 
     return {};
+  }
+
+  auto VulkanBackend::destroy_descriptor_table(Device device, DescriptorTable table) -> void
+  {
+    if (!table)
+      return;
+    const auto table_impl = reinterpret_cast<VulkanDescriptorTable *>(table);
+    table_impl->destroy(*reinterpret_cast<VulkanDevice *>(device));
+    delete table_impl;
   }
 
   auto VulkanBackend::update_descriptor_tables(Device device, Span<const DescriptorUpdate> updates) -> void
@@ -584,7 +607,7 @@ namespace ghi
     }
   }
 
-  auto VulkanBackend::create_shader(Device device, const void *spirv_code, usize size, EShaderStage stage)
+  auto VulkanBackend::create_shader(Device device, const void *spirv_code, usize size, ShaderStage stage)
       -> Result<Shader>
   {
     const auto dev = reinterpret_cast<VulkanDevice *>(device);
@@ -594,7 +617,7 @@ namespace ghi
     return reinterpret_cast<Shader>(new VulkanShaderModule(std::move(shader)));
   }
 
-  auto VulkanBackend::create_shader_from_wgsl(Device device, StringView wgsl_code, EShaderStage stage,
+  auto VulkanBackend::create_shader_from_wgsl(Device device, StringView wgsl_code, ShaderStage stage,
                                               const char *entry_point) -> Result<Shader>
   {
     AU_UNUSED(device);
@@ -652,4 +675,4 @@ namespace ghi
       delete comp;
     }
   }
-} // namespace ghi
+} // namespace iaghi::backend

@@ -11,6 +11,7 @@ module;
 
 #include <cstring>
 #include <functional>
+#include <mutex>
 #include <span>
 
 #include <volk.h>
@@ -25,9 +26,10 @@ import auxid;
 module iaghi.vulkan;
 
 import auxid;
-import iaghi.definitions;
+import iaghi.types;
+import iaghi.backend;
 
-namespace ghi
+namespace iaghi::backend
 {
   using namespace au;
   VKAPI_ATTR VkBool32 VKAPI_CALL debug_callback(VkDebugUtilsMessageSeverityFlagBitsEXT messageSeverity,
@@ -96,8 +98,7 @@ namespace ghi
 
       if (!validation_found)
       {
-        logger.warn("validation layer '{}' not found. Debugging will be disabled.",
-                    StringView{validation_layer_name});
+        logger.warn("validation layer '{}' not found. Debugging will be disabled.", StringView{validation_layer_name});
         validation_enabled = false;
       }
     }
@@ -136,12 +137,17 @@ namespace ghi
                   VULKAN_API_VERSION);
 
     VK_CALL(vkCreateInstance(&instance_create_info, nullptr, &result.m_instance), "Creating Vulkan instance");
-    volkLoadInstance(result.m_instance);
+    // The functions of Vulkan itself look at the handle that they get, so all devices share them. Those of extensions
+    // are null in an instance without the extension, so each device has its own.
+    static std::once_flag is_loaded;
+    std::call_once(is_loaded, volkLoadInstance, result.m_instance);
+    result.load_instance_functions();
 
     if (validation_enabled)
     {
-      if (vkCreateDebugUtilsMessengerEXT(result.m_instance, &debug_create_info, nullptr, &result.m_debug_messenger) !=
-          VK_SUCCESS)
+      if (result.m_functions.vkCreateDebugUtilsMessengerEXT == nullptr ||
+          result.m_functions.vkCreateDebugUtilsMessengerEXT(result.m_instance, &debug_create_info, nullptr,
+                                                            &result.m_debug_messenger) != VK_SUCCESS)
         logger.warn("failed to set up debug messenger");
     }
 
@@ -283,7 +289,7 @@ namespace ghi
     VK_CALL(vkCreateDevice(result.m_physical_device, &device_create_info, nullptr, &result.m_handle),
             "Creating logical device");
 
-    volkLoadDevice(result.m_handle);
+    result.load_device_functions();
 
     HashMap<u32, u32> tmp_queue_family_index_map;
     if (result.m_graphics_queue_family_index != UINT32_MAX)
@@ -361,6 +367,29 @@ namespace ghi
     return result;
   }
 
+#define IAGHI_LOAD(get, handle, name) m_functions.name = reinterpret_cast<PFN_##name>(get(handle, #name))
+
+  auto VulkanDevice::load_instance_functions() -> void
+  {
+    IAGHI_LOAD(vkGetInstanceProcAddr, m_instance, vkCreateDebugUtilsMessengerEXT);
+    IAGHI_LOAD(vkGetInstanceProcAddr, m_instance, vkDestroyDebugUtilsMessengerEXT);
+    IAGHI_LOAD(vkGetInstanceProcAddr, m_instance, vkDestroySurfaceKHR);
+    IAGHI_LOAD(vkGetInstanceProcAddr, m_instance, vkGetPhysicalDeviceSurfaceCapabilitiesKHR);
+    IAGHI_LOAD(vkGetInstanceProcAddr, m_instance, vkGetPhysicalDeviceSurfaceFormatsKHR);
+    IAGHI_LOAD(vkGetInstanceProcAddr, m_instance, vkGetPhysicalDeviceSurfaceSupportKHR);
+  }
+
+  auto VulkanDevice::load_device_functions() -> void
+  {
+    IAGHI_LOAD(vkGetDeviceProcAddr, m_handle, vkAcquireNextImageKHR);
+    IAGHI_LOAD(vkGetDeviceProcAddr, m_handle, vkCreateSwapchainKHR);
+    IAGHI_LOAD(vkGetDeviceProcAddr, m_handle, vkDestroySwapchainKHR);
+    IAGHI_LOAD(vkGetDeviceProcAddr, m_handle, vkGetSwapchainImagesKHR);
+    IAGHI_LOAD(vkGetDeviceProcAddr, m_handle, vkQueuePresentKHR);
+  }
+
+#undef IAGHI_LOAD
+
   auto VulkanDevice::destroy() -> void
   {
     vkDeviceWaitIdle(m_handle);
@@ -374,11 +403,11 @@ namespace ghi
     vmaDestroyAllocator(m_allocator);
 
     if (m_surface != VK_NULL_HANDLE)
-      vkDestroySurfaceKHR(m_instance, m_surface, nullptr);
+      m_functions.vkDestroySurfaceKHR(m_instance, m_surface, nullptr);
     vkDestroyDevice(m_handle, nullptr);
 
     if (m_debug_messenger != VK_NULL_HANDLE)
-      vkDestroyDebugUtilsMessengerEXT(m_instance, m_debug_messenger, nullptr);
+      m_functions.vkDestroyDebugUtilsMessengerEXT(m_instance, m_debug_messenger, nullptr);
     vkDestroyInstance(m_instance, nullptr);
   }
 
@@ -415,7 +444,7 @@ namespace ghi
     if (vkQueueSubmit(m_graphics_queue, 1, &submit_info, fence) != VK_SUCCESS)
       return false;
 
-    m_swapchain.present(m_graphics_queue, m_surface);
+    m_swapchain.present(*this);
 
     return true;
   }
@@ -513,7 +542,7 @@ namespace ghi
       {
         VkBool32 supports_present = VK_FALSE;
         if (m_surface != VK_NULL_HANDLE)
-          vkGetPhysicalDeviceSurfaceSupportKHR(pd, i, m_surface, &supports_present);
+          m_functions.vkGetPhysicalDeviceSurfaceSupportKHR(pd, i, m_surface, &supports_present);
         else
           supports_present = VK_TRUE;
 
@@ -559,4 +588,4 @@ namespace ghi
 
     return VK_FALSE;
   }
-} // namespace ghi
+} // namespace iaghi::backend

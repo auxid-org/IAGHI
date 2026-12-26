@@ -1,440 +1,486 @@
-/**
- * @file iaghi.cppm
- * @brief Main IAGHI graphics API (namespace ghi).
- */
+// IAGHI: IA Graphics Hardware Interface
+//
+// Copyright (C) 2026 I-A-S (ias@iasoft.dev)
+// Copyright (C) 2026 IASoft (PVT) LTD (contact@iasoft.dev)
+//
+// This source code is licensed under the Apache License, Version 2.0.
+// A copy of this license is included in the LICENSE file at the root of this project,
+// and is also available at <https://www.apache.org/licenses/LICENSE-2.0>.
+
 module;
 
-#include <functional>
+#include <concepts>
+#include <memory>
+#include <ranges>
+#include <type_traits>
+#include <utility>
+
+#include <auxid/macros.hpp>
+#include <auxid/validator.hpp>
 
 export module iaghi;
 
 import auxid;
-export import iaghi.definitions;
+export import iaghi.types;
 
-export namespace ghi
+namespace iaghi
+{
+  struct DeviceState;
+  struct BufferRecord;
+} // namespace iaghi
+
+export namespace iaghi
 {
   using namespace au;
 
-  /**
-   * @brief Creates a graphics device and swapchain (or offscreen context).
-   * @param init_info Application name, dimensions, validation, and optional surface callback.
-   * @return Device handle on success.
-   */
-  auto create_device(const InitInfo &init_info) -> Result<Device>;
-  /**
-   * @brief Asynchronously creates a graphics device and swapchain (or offscreen context).
-   * @param init_info Application name, dimensions, validation, and optional surface callback.
-   * @param on_complete Callback invoked once device initialization completes or fails.
-   */
-  auto create_device_async(const InitInfo &init_info, std::function<void(Result<Device>)> on_complete) -> void;
-  /**
-   * @brief Destroys a device and releases all associated resources.
-   * @param device Device to destroy.
-   */
-  auto destroy_device(Device device) -> void;
+  // -----------------------------------------------------------------------------
+  // Ids
+  // -----------------------------------------------------------------------------
 
-  /**
-   * @brief Creates one or more buffers from descriptions.
-   * @param device Owning device.
-   * @param descs Per-buffer creation parameters.
-   * @param out_handles Output array receiving buffer handles (parallel to descs).
-   * @return Success or error.
-   */
-  auto create_buffers(Device device, Span<const BufferDesc> descs, Span<Buffer *const> out_handles) -> Result<void>;
-  /**
-   * @brief Destroys buffer handles.
-   * @param device Owning device.
-   * @param handles Buffers to destroy.
-   */
-  auto destroy_buffers(Device device, Span<const Buffer> handles) -> void;
-  /**
-   * @brief Maps a frame-bound buffer for CPU write/read for the current frame.
-   *
-   * Call it after begin_frame(): on Vulkan, begin_frame() is what selects this frame's slice and
-   * waits until the GPU has finished with it. Mapping earlier returns the slice of the frame that
-   * was just submitted. Call unmap_buffer() when the writes are done (see map_buffer()).
-   * @param device Owning device.
-   * @param buffer Buffer to map.
-   * @return Host pointer to mapped memory, or nullptr on failure.
-   */
-  auto map_frame_bound_buffer(Device device, Buffer buffer) -> void *;
-  /**
-   * @brief Maps a persistently mappable buffer for CPU access.
-   *
-   * Writes are only guaranteed to reach the GPU when unmap_buffer() is called. On Vulkan the
-   * memory stays mapped and unmap is cheap, but the WebGPU backend writes through a CPU shadow copy
-   * and uploads it on unmap, so code that keeps the pointer and skips unmap works on Vulkan and
-   * silently stops updating on WebGPU. Map, write, and unmap for every update.
-   * @param device Owning device.
-   * @param buffer Buffer to map.
-   * @return Host pointer to mapped memory, or nullptr on failure.
-   */
-  auto map_buffer(Device device, Buffer buffer) -> void *;
-  /**
-   * @brief Unmaps a previously mapped buffer.
-   * @param device Owning device.
-   * @param buffer Buffer to unmap.
-   */
-  auto unmap_buffer(Device device, Buffer buffer) -> void;
-  /**
-   * @brief Invalidates memory cache for a mapped buffer.
-   * @param device Owning device.
-   * @param buffer Buffer to invalidate.
-   */
-  auto invalidate_buffer(Device device, Buffer buffer) -> void;
+  // What a device makes is known by an id, which is a number and can be copied. The device ends everything that is left
+  // when it goes, and destroy_...() ends one thing earlier. An id from before that is an error wherever it is used, and
+  // never means something newer. An id with the value 0 is none.
+  template<typename Kind> struct Id
+  {
+    u64 value{0};
 
-  /**
-   * @brief Creates one or more images from descriptions.
-   * @param device Owning device.
-   * @param descs Per-image creation parameters.
-   * @param out_handles Output array receiving image handles (parallel to descs).
-   * @return Success or error.
-   */
-  auto create_images(Device device, Span<const ImageDesc> descs, Span<Image *const> out_handles) -> Result<void>;
-  /**
-   * @brief Destroys image handles.
-   * @param device Owning device.
-   * @param handles Images to destroy.
-   */
-  auto destroy_images(Device device, Span<const Image> handles) -> void;
-  /**
-   * @brief Uploads pixel data to images and optionally generates mipmaps.
-   * @param device Owning device.
-   * @param handles Images to update (parallel to image_data).
-   * @param image_data Pointer per image to raw pixel data (layout per format).
-   * @param generate_mip_maps Whether to build mip chain after upload.
-   * @return Success or error.
-   */
-  auto upload_image_data(Device device, Span<const Image> handles, Span<const u8 *const> image_data,
-                         bool generate_mip_maps) -> Result<void>;
+    [[nodiscard]] constexpr auto is_none() const -> bool
+    {
+      return value == 0;
+    }
 
-  /**
-   * @brief Creates one or more samplers from descriptions.
-   * @param device Owning device.
-   * @param descs Per-sampler creation parameters.
-   * @param out_handles Output array receiving sampler handles (parallel to descs).
-   * @return Success or error.
-   */
-  auto create_samplers(Device device, Span<const SamplerDesc> descs, Span<Sampler *const> out_handles) -> Result<void>;
-  /**
-   * @brief Destroys sampler handles.
-   * @param device Owning device.
-   * @param handles Samplers to destroy.
-   */
-  auto destroy_samplers(Device device, Span<const Sampler> handles) -> void;
+    [[nodiscard]] constexpr auto operator==(const Id &other) const -> bool = default;
+  };
 
-  /**
-   * @brief Creates binding layouts from multiple entry sets (one layout per set).
-   * @param device Owning device.
-   * @param entry_sets For each layout, a span of BindingLayoutEntry defining bindings.
-   * @param out_layouts Output handles (one per entry_sets element).
-   * @return Success or error.
-   */
-  auto create_binding_layouts(Device device, Span<const Span<const BindingLayoutEntry>> entry_sets,
-                              Span<BindingLayout *const> out_layouts) -> Result<void>;
-  /**
-   * @brief Destroys binding layout handles.
-   * @param device Owning device.
-   * @param layouts Layouts to destroy.
-   */
-  auto destroy_binding_layouts(Device device, Span<const BindingLayout> layouts) -> void;
+  using Buffer = Id<struct BufferKind>;
+  using Image = Id<struct ImageKind>;
+  using Sampler = Id<struct SamplerKind>;
+  using Shader = Id<struct ShaderKind>;
+  using Pipeline = Id<struct PipelineKind>;
+  using BindingLayout = Id<struct BindingLayoutKind>;
+  using DescriptorTable = Id<struct DescriptorTableKind>;
 
-  /**
-   * @brief Allocates descriptor tables for a given layout.
-   * @param device Owning device.
-   * @param is_frame_bound If true, tables are ring-buffered per frame; otherwise long-lived.
-   * @param layout Binding layout the tables are compatible with.
-   * @param out_handles Output table handles.
-   * @return Success or error.
-   */
-  auto create_descriptor_tables(Device device, bool is_frame_bound, BindingLayout layout,
-                                Span<DescriptorTable *const> out_tables) -> Result<void>;
-  /**
-   * @brief Updates descriptor tables with buffer, image, or sampler bindings.
-   *
-   * On a frame-bound table the update reaches every per-frame copy; a frame-bound buffer is bound
-   * at each frame's slice. Unless the binding is bindless, do not update a table that a frame still
-   * in flight may be using: call wait_idle() first.
-   * @param device Owning device.
-   * @param updates List of DescriptorUpdate records.
-   */
-  auto update_descriptor_tables(Device device, Span<const DescriptorUpdate> updates) -> void;
+  // -----------------------------------------------------------------------------
+  // Options
+  // -----------------------------------------------------------------------------
 
-  /**
-   * @brief Creates a shader module from SPIR-V bytecode.
-   * @param device Owning device.
-   * @param spirv_code Pointer to SPIR-V words.
-   * @param size Size of SPIR-V bytecode in bytes.
-   * @param stage Shader stage this module is used with.
-   * @return Shader handle on success.
-   */
-  auto create_shader(Device device, const void *spirv_code, usize size, EShaderStage stage) -> Result<Shader>;
-  /**
-   * @brief Creates a shader module from WGSL source code (WebGPU backend).
-   * @param device Owning device.
-   * @param wgsl_code WGSL source text.
-   * @param stage Shader stage this module is used with.
-   * @param entry_point Shader entry point name (default "main").
-   * @return Shader handle on success.
-   */
-  auto create_shader_from_wgsl(Device device, StringView wgsl_code, EShaderStage stage,
-                               const char *entry_point = "main") -> Result<Shader>;
-  /**
-   * @brief Destroys shader modules.
-   * @param device Owning device.
-   * @param shaders Shaders to destroy.
-   */
-  auto destroy_shaders(Device device, Span<const Shader> shaders) -> void;
+  // Makes what a window is drawn on. `instance` is a VkInstance or WGPUInstance, and the result a VkSurfaceKHR or
+  // WGPUSurface, or null if it failed. The device owns it afterwards.
+  using CreateSurface = auto (*)(void *instance, void *user_data) -> void *;
 
-  /**
-   * @brief Creates a graphics pipeline from shaders, vertex layout, and fixed-function state.
-   * @param device Owning device.
-   * @param desc Full pipeline description.
-   * @return Pipeline handle on success.
-   */
-  auto create_graphics_pipeline(Device device, const GraphicsPipelineDesc &desc) -> Result<Pipeline>;
-  /**
-   * @brief Creates a compute pipeline from a compute shader and pipeline layout.
-   * @param device Owning device.
-   * @param desc Full pipeline description.
-   * @return Pipeline handle on success.
-   */
-  auto create_compute_pipeline(Device device, const ComputePipelineDesc &desc) -> Result<Pipeline>;
-  /**
-   * @brief Destroys a pipeline object.
-   * @param device Owning device.
-   * @param pipeline Pipeline to destroy.
-   */
-  auto destroy_pipeline(Device device, Pipeline pipeline) -> void;
+  struct DeviceOptions
+  {
+    StringView app_name{"IAGHI"};
+    // Turns on the checks of the driver, which are slow. What they find is logged.
+    bool has_validation{false};
+    // Of the window, or of the picture if there is none.
+    u32 width{1280};
+    u32 height{720};
+    // Null draws off-screen, and read_screen_into() gives the picture.
+    CreateSurface create_surface{nullptr};
+    void *surface_user_data{nullptr};
+    // How much of each kind can be in all descriptor tables together.
+    u32 max_uniform_buffer_count{1000};
+    u32 max_storage_buffer_count{1000};
+    u32 max_sampled_image_count{1000};
+    u32 max_storage_image_count{1000};
+    u32 max_sampler_count{1000};
+  };
 
-  /**
-   * @brief Recreates or resizes the swapchain to match the given surface extent.
-   * @param device Owning device.
-   * @param width New width in pixels.
-   * @param height New height in pixels.
-   * @return Success or error.
-   */
-  auto resize_swapchain(Device device, u32 width, u32 height) -> Result<void>;
-  /**
-   * @brief Returns the swapchain image format (e.g. for pipeline compatibility).
-   * @param device Owning device.
-   * @return Surface/swapchain color format.
-   */
-  auto get_swapchain_format(Device device) -> EFormat;
-  /**
-   * @brief Writes the current swapchain extent to out parameters.
-   * @param device Owning device.
-   * @param width Out: swapchain width in pixels.
-   * @param height Out: swapchain height in pixels.
-   */
-  auto get_swapchain_extent(Device device, u32 &width, u32 &height) -> void;
-  /**
-   * @brief Number of swapchain images in the presentation ring.
-   * @param device Owning device.
-   * @return Image count (typically 2–3).
-   */
-  auto get_swapchain_image_count(Device device) -> u32;
+  struct BufferOptions
+  {
+    // In bytes. For a frame-bound buffer, of the part for one frame.
+    u64 size{0};
+    BufferUsage usage{BufferUsage::Vertex};
+    // Whether the CPU can write it without a copy on the GPU, and read it.
+    bool is_cpu_visible{false};
+    // What is in it at the start. Can be shorter than the buffer.
+    Span<const u8> data{};
+    // For debuggers.
+    StringView name{};
+  };
 
-  /**
-   * @brief Begins a new frame and returns a command buffer for recording work.
-   * @param device Owning device.
-   * @return Command buffer for this frame.
-   */
-  auto begin_frame(Device device) -> CommandBuffer;
-  /**
-   * @brief Submits the current frame and presents (if applicable).
-   * @param device Owning device.
-   */
-  auto end_frame(Device device) -> void;
-  /**
-   * @brief Index of the frame currently being recorded (for ring-buffered resources).
-   * @param device Owning device.
-   * @return Frame index in [0, swapchain_image_count).
-   */
-  auto get_active_frame_index(Device device) -> u32;
+  struct ImageOptions
+  {
+    u32 width{1};
+    u32 height{1};
+    // Only for ImageType::Image3D.
+    u32 depth{1};
+    // 6 for a cube, and any number for an array.
+    u32 layer_count{1};
+    u32 mip_level_count{1};
+    Format format{Format::R8G8B8A8Unorm};
+    ImageType type{ImageType::Image2D};
+    ImageUsage usage{ImageUsage::Sampled | ImageUsage::TransferSrc | ImageUsage::TransferDst};
+    // For debuggers.
+    StringView name{};
+  };
 
-  /**
-   * @brief Begins a dynamic rendering pass.
-   * @param device Owning device.
-   * @param cmd Command buffer.
-   * @param info Rendering info.
-   */
-  auto cmd_begin_rendering(Device device, CommandBuffer cmd, const RenderingInfo &info) -> void;
-  /**
-   * @brief Ends the active rendering pass.
-   * @param cmd Command buffer.
-   */
-  auto cmd_end_rendering(CommandBuffer cmd) -> void;
+  struct SamplerOptions
+  {
+    // Mixes texels that are next to each other, and otherwise takes the nearest.
+    bool is_linear{true};
+    // Outside of 0 to 1, the image starts again. Otherwise its edge goes on.
+    bool is_repeating{true};
+    // For debuggers.
+    StringView name{};
+  };
 
-  /**
-   * @brief Copies the current swapchain/backbuffer image to a CPU buffer (e.g. screenshots).
-   * @param device Owning device.
-   * @param out_data Destination span (layout matches swapchain format and extent).
-   * @return Success or error.
-   */
-  auto copy_backbuffer_to_cpu(Device device, Span<u8> out_data) -> Result<void>;
+  struct DescriptorTableOptions
+  {
+    // Has a copy for each frame, which frame-bound buffers need.
+    bool is_frame_bound{false};
+  };
 
-  /**
-   * @brief Blocks until the device is idle (all submitted work finished).
-   * @param device Owning device.
-   */
-  auto wait_idle(Device device) -> void;
+  // Puts something in one place of a table. The layout says which of the members it needs.
+  struct DescriptorUpdate
+  {
+    u32 binding{0};
+    u32 array_element{0};
+    Buffer buffer{};
+    // The part of the buffer in bytes. A range of 0 goes to the end.
+    u64 buffer_offset{0};
+    u64 buffer_range{0};
+    Image image{};
+    Sampler sampler{};
+  };
 
-  /**
-   * @brief Allocates a one-shot command buffer, runs the callback, then submits and waits.
-   * @param device Owning device.
-   * @param commands_callback Recording lambda receiving a CommandBuffer.
-   * @return Success or error.
-   */
-  auto execute_single_time_commands(Device device, const std::function<void(CommandBuffer)> &commands_callback)
-      -> Result<void>;
+  struct GraphicsPipelineOptions
+  {
+    Shader vertex_shader{};
+    Shader fragment_shader{};
+    // Of what it draws on. If they are not set, those of the screen.
+    Span<const Format> color_formats{};
+    Format depth_format{Format::Undefined};
+    bool has_depth_test{true};
+    CullMode cull_mode{CullMode::Back};
+    BlendMode blend_mode{BlendMode::Alpha};
+    PolygonMode polygon_mode{PolygonMode::Fill};
+    PrimitiveType primitive_type{PrimitiveType::TriangleList};
+    // The place in the list is the `set` in the shader.
+    Span<const BindingLayout> binding_layouts{};
+    Span<const VertexBinding> vertex_bindings{};
+    Span<const VertexAttribute> vertex_attributes{};
+    Span<const PushConstantRange> push_constant_ranges{};
+  };
 
-  /**
-   * @brief Records a buffer-to-buffer copy on the given command buffer.
-   * @param cmd Command buffer.
-   * @param src Source buffer.
-   * @param dst Destination buffer.
-   * @param size Number of bytes to copy.
-   * @param src_offset Offset in source buffer.
-   * @param dst_offset Offset in destination buffer.
-   */
-  auto cmd_copy_buffer(CommandBuffer cmd, Buffer src, Buffer dst, u64 size, u64 src_offset = 0, u64 dst_offset = 0)
-      -> void;
+  struct ComputePipelineOptions
+  {
+    Shader compute_shader{};
+    Span<const BindingLayout> binding_layouts{};
+    Span<const PushConstantRange> push_constant_ranges{};
+  };
 
-  /**
-   * @brief Binds vertex buffers and per-buffer offsets.
-   * @param cmd Command buffer.
-   * @param first_binding First binding slot index.
-   * @param buffers Vertex buffers to bind.
-   * @param offsets Byte offsets for each binding (parallel to buffers).
-   */
-  auto cmd_bind_vertex_buffers(CommandBuffer cmd, u32 first_binding, Span<const Buffer> buffers,
-                               Span<const u64> offsets) -> void;
-  /**
-   * @brief Binds the index buffer for indexed draws.
-   * @param cmd Command buffer.
-   * @param buffer Index buffer.
-   * @param offset Byte offset into the index buffer.
-   * @param use_32_bit_indices True for u32 indices, false for u16.
-   */
-  auto cmd_bind_index_buffer(CommandBuffer cmd, Buffer buffer, u64 offset, bool use_32_bit_indices) -> void;
+  // -----------------------------------------------------------------------------
+  // Recording
+  // -----------------------------------------------------------------------------
 
-  /**
-   * @brief Binds pipeline state for subsequent draws until cmd_end_pipeline or another begin.
-   * @param cmd Command buffer.
-   * @param pipeline Graphics or compute pipeline to bind.
-   */
-  auto cmd_begin_pipeline(CommandBuffer cmd, Pipeline pipeline) -> void;
-  /**
-   * @brief Ends the active pipeline binding scope (if required by the backend).
-   * @param cmd Command buffer.
-   * @param pipeline Pipeline that was begun with cmd_begin_pipeline.
-   */
-  auto cmd_end_pipeline(CommandBuffer cmd, Pipeline pipeline) -> void;
+  struct ColorAttachment
+  {
+    // None is the screen.
+    Image image{};
+    f32 clear_color[4]{0.0f, 0.0f, 0.0f, 1.0f};
+    // Otherwise it starts with what is in the image.
+    bool is_cleared{true};
+    bool is_stored{true};
+  };
 
-  /**
-   * @brief Updates push constants for the bound pipeline layout.
-   * @param cmd Command buffer.
-   * @param pipeline Pipeline whose layout defines push constant ranges.
-   * @param offset Byte offset into the push constant block.
-   * @param size Size in bytes of the data pointed to by data.
-   * @param data Pointer to push constant values (size bytes).
-   */
-  auto cmd_push_constants(CommandBuffer cmd, Pipeline pipeline, u32 offset, u32 size, const void *data) -> void;
+  struct DepthAttachment
+  {
+    // None is the depth image of the screen.
+    Image image{};
+    f32 clear_depth{1.0f};
+    bool is_cleared{true};
+    bool is_stored{false};
+  };
 
-  /**
-   * @brief Binds a frame-bound descriptor table (no dynamic offsets).
-   * @param cmd Command buffer.
-   * @param set_index Descriptor set index in the pipeline layout.
-   * @param pipeline Bound pipeline defining the layout.
-   * @param table Descriptor table to bind.
-   */
-  auto cmd_bind_frame_bound_descriptor_table(CommandBuffer cmd, u32 set_index, Pipeline pipeline, DescriptorTable table)
-      -> void;
-  /**
-   * @brief Binds a descriptor table with optional dynamic uniform/storage offsets.
-   * @param cmd Command buffer.
-   * @param set_index Descriptor set index in the pipeline layout.
-   * @param pipeline Bound pipeline defining the layout.
-   * @param table Descriptor table to bind.
-   * @param offsets Dynamic offsets for bindings that use dynamic offset descriptors (parallel order per layout rules).
-   */
-  auto cmd_bind_descriptor_table(CommandBuffer cmd, u32 set_index, Pipeline pipeline, DescriptorTable table,
-                                 Span<const u32> offsets) -> void;
+  struct RenderPassOptions
+  {
+    // 0 is the size of the screen.
+    u32 width{0};
+    u32 height{0};
+    Span<const ColorAttachment> colors{};
+    Option<DepthAttachment> depth{};
+  };
 
-  /**
-   * @brief Sets the viewport rectangle for rasterization.
-   * @param cmd Command buffer.
-   * @param x Viewport left (pixels).
-   * @param y Viewport top (pixels).
-   * @param w Viewport width.
-   * @param h Viewport height.
-   */
-  auto cmd_set_viewport(CommandBuffer cmd, f32 x, f32 y, f32 w, f32 h) -> void;
-  /**
-   * @brief Sets the scissor rectangle for clipping fragments.
-   * @param cmd Command buffer.
-   * @param x Scissor left.
-   * @param y Scissor top.
-   * @param w Scissor width.
-   * @param h Scissor height.
-   */
-  auto cmd_set_scissor(CommandBuffer cmd, i32 x, i32 y, i32 w, i32 h) -> void;
+  // In the barriers: up to the end.
+  inline constexpr u32 ALL_THE_REST = ~0u;
 
-  /**
-   * @brief Draws non-indexed geometry.
-   * @param cmd Command buffer.
-   * @param vertex_count Vertices per instance.
-   * @param instance_count Number of instances.
-   * @param first_vertex First vertex index in the bound vertex buffers.
-   * @param first_instance First instance index.
-   */
-  auto cmd_draw(CommandBuffer cmd, u32 vertex_count, u32 instance_count, u32 first_vertex, u32 first_instance) -> void;
-  /**
-   * @brief Draws indexed geometry using the bound index buffer.
-   * @param cmd Command buffer.
-   * @param index_count Indices per instance.
-   * @param instance_count Number of instances.
-   * @param first_index First index relative to the index buffer offset.
-   * @param first_vertex Base vertex added to each index (for multi-draw vertex buffer addressing).
-   * @param first_instance First instance index.
-   */
-  auto cmd_draw_indexed(CommandBuffer cmd, u32 index_count, u32 instance_count, u32 first_index, u32 first_vertex,
-                        u32 first_instance) -> void;
-  /**
-   * @brief Dispatches non-indexed draws from an indirect buffer (GPU-generated draw parameters).
-   * @param cmd Command buffer.
-   * @param indirect_buffer Buffer containing draw command structures.
-   * @param offset Byte offset to the first indirect command.
-   * @param draw_count Number of indirect draws to process.
-   * @param stride Byte stride between consecutive indirect commands.
-   */
-  auto cmd_draw_indirect(CommandBuffer cmd, Buffer indirect_buffer, u64 offset, u32 draw_count, u32 stride) -> void;
-  /**
-   * @brief Dispatches draws from an indirect buffer (GPU-generated draw parameters).
-   * @param cmd Command buffer.
-   * @param indirect_buffer Buffer containing draw command structures.
-   * @param offset Byte offset to the first indirect command.
-   * @param draw_count Number of indirect draws to process.
-   * @param stride Byte stride between consecutive indirect commands.
-   */
-  auto cmd_draw_indexed_indirect(CommandBuffer cmd, Buffer indirect_buffer, u64 offset, u32 draw_count, u32 stride)
-      -> void;
-  /**
-   * @brief Dispatches compute workgroups.
-   * @param cmd Command buffer.
-   * @param group_count_x Number of workgroups to dispatch in the X dimension.
-   * @param group_count_y Number of workgroups to dispatch in the Y dimension.
-   * @param group_count_z Number of workgroups to dispatch in the Z dimension.
-   */
-  auto cmd_dispatch(CommandBuffer cmd, u32 group_count_x, u32 group_count_y, u32 group_count_z) -> void;
+  // Says that what comes before the barrier uses an image in one way, and what comes after it in another.
+  struct ImageBarrier
+  {
+    Image image{};
+    ResourceState before{ResourceState::Undefined};
+    ResourceState after{ResourceState::GeneralRead};
+    u32 first_mip_level{0};
+    u32 mip_level_count{ALL_THE_REST};
+    u32 first_layer{0};
+    u32 layer_count{ALL_THE_REST};
+  };
 
-  /**
-   * @brief Inserts memory barriers for buffers and images (layout and visibility).
-   * @param cmd Command buffer.
-   * @param buffer_barriers Buffer transitions.
-   * @param image_barriers Image transitions.
-   */
-  auto cmd_pipeline_barrier(CommandBuffer cmd, Span<const BufferBarrier> buffer_barriers,
-                            Span<const ImageBarrier> image_barriers) -> void;
-} // namespace ghi
+  // The same for all of a buffer.
+  struct BufferBarrier
+  {
+    Buffer buffer{};
+    ResourceState before{ResourceState::GeneralWrite};
+    ResourceState after{ResourceState::GeneralRead};
+  };
+
+  enum class IndexType
+  {
+    U16,
+    U32,
+  };
+
+  // Collects work for the GPU: a Frame, or what Device::execute() gives to its function.
+  //
+  // The functions return nothing, so that a frame reads like a list. After a mistake, such as an id that is gone, the
+  // rest is ignored, and Frame::end() or Device::execute() returns the first error.
+  class Commands
+  {
+public:
+    Commands(const Commands &) = delete;
+    auto operator=(const Commands &) -> Commands & = delete;
+
+    // Drawing needs a render pass, and computing, copying and barriers must be outside of one. The viewport and the
+    // scissor start as the whole area.
+    auto begin_render_pass(const RenderPassOptions &options) -> void;
+    auto end_render_pass() -> void;
+
+    // Holds until the next one, or until the end of the pass. One for drawing must come after begin_render_pass().
+    auto bind_pipeline(Pipeline pipeline) -> void;
+    // `offsets` has a number for each binding with a dynamic offset, in the order of the bindings.
+    auto bind_descriptor_table(u32 set_index, DescriptorTable table, Span<const u32> offsets = {}) -> void;
+    auto bind_vertex_buffer(u32 binding, Buffer buffer, u64 offset = 0) -> void;
+    auto bind_index_buffer(Buffer buffer, IndexType type, u64 offset = 0) -> void;
+    auto push_constants(Span<const u8> bytes, u32 offset = 0) -> void;
+
+    // For a number, or a struct that looks like the one in the shader.
+    template<typename T>
+      requires(std::is_trivially_copyable_v<T> && !std::is_pointer_v<T> && !std::convertible_to<T, Span<const u8>>)
+    auto push_constants(const T &value, u32 offset = 0) -> void
+    {
+      push_constants(Span<const u8>(reinterpret_cast<const u8 *>(&value), sizeof(T)), offset);
+    }
+
+    auto set_viewport(f32 x, f32 y, f32 width, f32 height) -> void;
+    auto set_scissor(i32 x, i32 y, i32 width, i32 height) -> void;
+
+    auto draw(u32 vertex_count, u32 instance_count = 1, u32 first_vertex = 0, u32 first_instance = 0) -> void;
+    // `base_vertex` is added to each index.
+    auto draw_indexed(u32 index_count, u32 instance_count = 1, u32 first_index = 0, i32 base_vertex = 0,
+                      u32 first_instance = 0) -> void;
+    // The numbers are in a buffer, `stride` bytes from one draw to the next.
+    auto draw_indirect(Buffer buffer, u64 offset, u32 draw_count, u32 stride) -> void;
+    auto draw_indexed_indirect(Buffer buffer, u64 offset, u32 draw_count, u32 stride) -> void;
+    auto dispatch(u32 group_count_x, u32 group_count_y = 1, u32 group_count_z = 1) -> void;
+
+    // Ends the pipeline.
+    auto copy_buffer(Buffer source, Buffer destination, u64 size, u64 source_offset = 0, u64 destination_offset = 0)
+        -> void;
+    auto barrier(Span<const BufferBarrier> buffers, Span<const ImageBarrier> images = {}) -> void;
+    auto barrier(Span<const ImageBarrier> images) -> void;
+
+    // The first mistake so far.
+    [[nodiscard]] auto error() const -> const Option<Error> &AU_IN(self)
+    {
+      return m_error;
+    }
+
+protected:
+    friend class Device;
+
+    Commands(std::shared_ptr<DeviceState> state, void *recording);
+    Commands(Commands &&other) noexcept;
+    ~Commands();
+
+    // Ends what is open, so that the GPU can take the commands also after a mistake.
+    auto close() -> Result<void>;
+
+    std::shared_ptr<DeviceState> m_state;
+
+private:
+    auto stop(Unexpected<Error> error) -> void;
+    // Whether to go on: false after a mistake.
+    auto can_draw(StringView what) -> bool;
+    auto has_index_buffer() -> bool;
+    auto is_outside_of_a_pass(StringView what) -> bool;
+    auto draw_from(Buffer buffer, u64 offset, u32 draw_count, u32 stride, bool is_indexed) -> void;
+
+    auto unbind_pipeline() -> void;
+    auto find_buffer(Buffer buffer, BufferUsage usage, StringView name) -> const BufferRecord *;
+
+    void *m_recording;
+    Option<Error> m_error{};
+    // The handle of the backend, which spares a search for each draw.
+    void *m_bound_pipeline{nullptr};
+    u32 m_table_count{0};
+    u32 m_push_constant_size{0};
+    bool m_is_compute{false};
+    bool m_is_in_pass{false};
+    bool m_has_index_buffer{false};
+  };
+
+  // One picture. Ends itself if nobody calls end(), and then logs what went wrong.
+  class Frame : public Commands
+  {
+public:
+    Frame(const Frame &) = delete;
+    auto operator=(const Frame &) -> Frame & = delete;
+    Frame(Frame &&other) noexcept = default;
+    auto operator=(Frame &&) -> Frame & = delete;
+    ~Frame();
+
+    // Which copy of frame-bound things it uses, from 0 to Device::frame_count() - 1.
+    [[nodiscard]] auto index() const -> u32;
+
+    // Gives the commands to the GPU and shows the picture.
+    [[nodiscard]] auto end() && -> Result<void>;
+
+private:
+    friend class Device;
+    Frame(std::shared_ptr<DeviceState> state, void *recording);
+  };
+
+  // -----------------------------------------------------------------------------
+  // Device
+  // -----------------------------------------------------------------------------
+
+  struct Size
+  {
+    u32 width{0};
+    u32 height{0};
+
+    [[nodiscard]] constexpr auto operator==(const Size &) const -> bool = default;
+  };
+
+  // A GPU, and the window or picture that it draws on. For one thread at a time.
+  class Device
+  {
+public:
+    // Fails with Status::Unsupported on the web without -sASYNCIFY or -sJSPI: use create_async() there.
+    [[nodiscard]] static auto create(const DeviceOptions &options = {}) -> Result<Device>;
+    // Calls `on_done` now or later, once.
+    static auto create_async(const DeviceOptions &options, Function<auto(Result<Device>)->void> on_done) -> void;
+
+    Device(const Device &) = delete;
+    auto operator=(const Device &) -> Device & = delete;
+    Device(Device &&) noexcept;
+    auto operator=(Device &&) noexcept -> Device &;
+    // Waits for the GPU. A frame that is still there keeps the device until it ends.
+    ~Device();
+
+    // What is destroyed is freed when the GPU does not use it any more, so there is no need to wait. The result is
+    // false if it was gone already.
+
+    [[nodiscard]] auto create_buffer(const BufferOptions &options) -> Result<Buffer>;
+    auto destroy_buffer(Buffer buffer) -> bool;
+    // A frame-bound buffer has one part for each frame, and only the part of the frame that was begun can be written.
+    // Writing a buffer that is not cpu-visible waits for the GPU, except on the web, where offset and size must then be
+    // multiples of 4. Do not write what the GPU may be reading.
+    [[nodiscard]] auto write_buffer(Buffer buffer, Span<const u8> bytes, u64 offset = 0) -> Result<void>;
+    // Fills `out` from a cpu-visible buffer that is not frame-bound. On the web, it needs -sASYNCIFY or -sJSPI.
+    [[nodiscard]] auto read_buffer_into(Buffer buffer, Span<u8> out, u64 offset = 0) -> Result<void>;
+
+    [[nodiscard]] auto create_image(const ImageOptions &options) -> Result<Image>;
+    auto destroy_image(Image image) -> bool;
+    // Fills all layers, one after the other without gaps, and leaves the image ready for shaders to read. Of a format
+    // with blocks, `texels` has every mip level of the first layer, then of the next. Of any other it has only the
+    // first level, and `makes_mip_maps` fills the smaller ones.
+    [[nodiscard]] auto upload_image(Image image, Span<const u8> texels, bool makes_mip_maps = false) -> Result<void>;
+
+    [[nodiscard]] auto create_sampler(const SamplerOptions &options = {}) -> Result<Sampler>;
+    auto destroy_sampler(Sampler sampler) -> bool;
+
+    // For Vulkan. The function in it is called main. There is GLSL in iaghi.utils.
+    [[nodiscard]] auto create_shader_from_spirv(Span<const u32> code, ShaderStage stage) -> Result<Shader>;
+    // For WebGPU.
+    [[nodiscard]] auto create_shader_from_wgsl(StringView code, ShaderStage stage, StringView entry_point = "main")
+        -> Result<Shader>;
+    // Pipelines that were made with it go on.
+    auto destroy_shader(Shader shader) -> bool;
+
+    [[nodiscard]] auto create_binding_layout(Span<const BindingLayoutEntry> entries) -> Result<BindingLayout>;
+    // Tables and pipelines that were made with it go on.
+    auto destroy_binding_layout(BindingLayout layout) -> bool;
+
+    [[nodiscard]] auto create_descriptor_table(BindingLayout layout, const DescriptorTableOptions &options = {})
+        -> Result<DescriptorTable>;
+    auto destroy_descriptor_table(DescriptorTable table) -> bool;
+    // Unless a binding is bindless, call wait_idle() before changing a table that a frame has used.
+    [[nodiscard]] auto update_descriptor_table(DescriptorTable table, Span<const DescriptorUpdate> updates)
+        -> Result<void>;
+
+    [[nodiscard]] auto create_graphics_pipeline(const GraphicsPipelineOptions &options) -> Result<Pipeline>;
+    [[nodiscard]] auto create_compute_pipeline(const ComputePipelineOptions &options) -> Result<Pipeline>;
+    auto destroy_pipeline(Pipeline pipeline) -> bool;
+
+    // Starts the next picture. There is none if the window cannot be drawn on just now, for example because its size
+    // has changed. Then try again later. Only one frame can be open.
+    [[nodiscard]] auto begin_frame() -> Result<Option<Frame>>;
+
+    // Runs commands at once, without a frame, and waits for them. On the web without -sASYNCIFY or -sJSPI it does not
+    // wait, but what comes later still sees what they did.
+    template<typename F>
+      requires std::invocable<F &, Commands &>
+    [[nodiscard]] auto execute(F &&record) -> Result<void>
+    {
+      return execute_recorded(&record, [](void *function, Commands &commands) {
+        (*static_cast<std::remove_reference_t<F> *>(function))(commands);
+      });
+    }
+
+    // Waits until the GPU has done everything that it got.
+    auto wait_idle() -> void;
+
+    // After the size of the window has changed. No frame may be open.
+    [[nodiscard]] auto resize(u32 width, u32 height) -> Result<void>;
+    [[nodiscard]] auto screen_size() const -> Size;
+    [[nodiscard]] auto screen_format() const -> Format;
+    // How many frames there can be at the same time, and copies of frame-bound things.
+    [[nodiscard]] auto frame_count() const -> u32;
+    // Gives the last picture, in screen_format() and row by row. `out` needs width * height * 4 bytes. Without a window
+    // this always works, and with one it depends on the system. On the web, it needs -sASYNCIFY or -sJSPI.
+    [[nodiscard]] auto read_screen_into(Span<u8> out) -> Result<void>;
+
+private:
+    explicit Device(std::shared_ptr<DeviceState> state);
+    auto execute_recorded(void *function, auto (*record)(void *function, Commands &commands)->void) -> Result<void>;
+
+    std::shared_ptr<DeviceState> m_state;
+  };
+
+  // The memory of a list, an array or a struct, for write_buffer(), upload_image() and BufferOptions::data.
+  template<typename T>
+    requires(std::is_trivially_copyable_v<T> && !std::is_pointer_v<T> && !std::ranges::range<T>)
+  [[nodiscard]] auto bytes_of(const T &AU_IN(value) value) -> Span<const u8> AU_IN(value)
+  {
+    return Span<const u8>(reinterpret_cast<const u8 *>(&value), sizeof(T));
+  }
+
+  template<typename List>
+    requires(std::ranges::contiguous_range<const List> &&
+             std::is_trivially_copyable_v<std::ranges::range_value_t<const List>>)
+  [[nodiscard]] auto bytes_of(const List &AU_IN(values) values) -> Span<const u8> AU_IN(values)
+  {
+    return Span<const u8>(reinterpret_cast<const u8 *>(std::ranges::data(values)),
+                          std::ranges::size(values) * sizeof(std::ranges::range_value_t<const List>));
+  }
+
+  // The same for read_buffer_into() and read_screen_into().
+  template<typename T>
+    requires(std::is_trivially_copyable_v<T> && !std::is_const_v<T> && !std::is_pointer_v<T> && !std::ranges::range<T>)
+  [[nodiscard]] auto writable_bytes_of(T &AU_IN(value) value) -> Span<u8> AU_IN(value)
+  {
+    return Span<u8>(reinterpret_cast<u8 *>(&value), sizeof(T));
+  }
+
+  template<typename List>
+    requires(std::ranges::contiguous_range<List> && std::is_trivially_copyable_v<std::ranges::range_value_t<List>> &&
+             !std::is_const_v<std::remove_reference_t<std::ranges::range_reference_t<List>>>)
+  [[nodiscard]] auto writable_bytes_of(List &AU_IN(values) values) -> Span<u8> AU_IN(values)
+  {
+    return Span<u8>(reinterpret_cast<u8 *>(std::ranges::data(values)),
+                    std::ranges::size(values) * sizeof(std::ranges::range_value_t<List>));
+  }
+} // namespace iaghi

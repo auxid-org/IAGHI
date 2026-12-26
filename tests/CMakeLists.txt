@@ -8,7 +8,7 @@ set(IAGHI_TESTS
     formats device two-devices buffers clear triangle indexed instanced indirect
     depth blend texture mip-maps cube-image array-image volume-image
     several-targets render-to-texture frame-bound dynamic-offsets bindless-images
-    compute resize errors utils)
+    compute resize errors recording-errors lifetimes utils)
 
 foreach(name IN LISTS IAGHI_TESTS)
     add_test(NAME ${name} COMMAND iaghi-tests ${name})

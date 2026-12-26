@@ -23,11 +23,13 @@ import auxid;
 module iaghi.vulkan;
 
 import auxid;
-import iaghi.definitions;
+import iaghi.types;
+import iaghi.backend;
 
-namespace ghi
+namespace iaghi::backend
 {
   using namespace au;
+
   auto VulkanSwapchain::create(VulkanDevice &device, u32 width, u32 height) -> Result<VulkanSwapchain>
   {
     VulkanSwapchain result{};
@@ -50,7 +52,8 @@ namespace ghi
     {
       VkSurfaceFormatKHR selected_surface_format{};
       Vec<VkSurfaceFormatKHR> surface_formats;
-      VK_ENUM_CALL(vkGetPhysicalDeviceSurfaceFormatsKHR, surface_formats, device.m_physical_device, device.m_surface);
+      VK_ENUM_CALL(device.m_functions.vkGetPhysicalDeviceSurfaceFormatsKHR, surface_formats, device.m_physical_device,
+                   device.m_surface);
       for (const auto &format : surface_formats)
       {
         selected_surface_format = format;
@@ -61,9 +64,9 @@ namespace ghi
       result.m_colorspace = selected_surface_format.colorSpace;
 
       VkSurfaceCapabilitiesKHR surface_capabilities;
-      VK_CALL(
-          vkGetPhysicalDeviceSurfaceCapabilitiesKHR(device.m_physical_device, device.m_surface, &surface_capabilities),
-          "Fetching surface capabilities");
+      VK_CALL(device.m_functions.vkGetPhysicalDeviceSurfaceCapabilitiesKHR(device.m_physical_device, device.m_surface,
+                                                                           &surface_capabilities),
+              "Fetching surface capabilities");
       result.m_buffer_count = std::max(NUM_FRAMES_BUFFERED, surface_capabilities.minImageCount);
       if (surface_capabilities.maxImageCount > 0)
         result.m_buffer_count = std::min(result.m_buffer_count, surface_capabilities.maxImageCount);
@@ -151,7 +154,7 @@ namespace ghi
     }
 
     if (m_handle != VK_NULL_HANDLE)
-      vkDestroySwapchainKHR(device.m_handle, m_handle, nullptr);
+      device.m_functions.vkDestroySwapchainKHR(device.m_handle, m_handle, nullptr);
   }
 
   auto VulkanSwapchain::recreate(VulkanDevice &device) -> Result<void>
@@ -188,9 +191,9 @@ namespace ghi
     if (device.m_surface != VK_NULL_HANDLE)
     {
       VkSurfaceCapabilitiesKHR surface_capabilities;
-      VK_CALL(
-          vkGetPhysicalDeviceSurfaceCapabilitiesKHR(device.m_physical_device, device.m_surface, &surface_capabilities),
-          "Fetching surface capabilities");
+      VK_CALL(device.m_functions.vkGetPhysicalDeviceSurfaceCapabilitiesKHR(device.m_physical_device, device.m_surface,
+                                                                           &surface_capabilities),
+              "Fetching surface capabilities");
       m_buffer_count = std::max(NUM_FRAMES_BUFFERED, surface_capabilities.minImageCount);
       if (surface_capabilities.maxImageCount > 0)
         m_buffer_count = std::min(m_buffer_count, surface_capabilities.maxImageCount);
@@ -218,11 +221,12 @@ namespace ghi
       create_info.preTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
       create_info.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
 
-      VK_CALL(vkCreateSwapchainKHR(device.m_handle, &create_info, nullptr, &m_handle), "Creating swapchain");
-      vkDestroySwapchainKHR(device.m_handle, create_info.oldSwapchain, nullptr);
+      VK_CALL(device.m_functions.vkCreateSwapchainKHR(device.m_handle, &create_info, nullptr, &m_handle),
+              "Creating swapchain");
+      device.m_functions.vkDestroySwapchainKHR(device.m_handle, create_info.oldSwapchain, nullptr);
 
       Vec<VkImage> swapchain_images;
-      VK_ENUM_CALL(vkGetSwapchainImagesKHR, swapchain_images, device.m_handle, m_handle);
+      VK_ENUM_CALL(device.m_functions.vkGetSwapchainImagesKHR, swapchain_images, device.m_handle, m_handle);
       i32 frame_index{0};
       for (const auto &img : swapchain_images)
       {
@@ -286,14 +290,13 @@ namespace ghi
     {
       depth_barriers.push_back(ImageBarrier{
           .image = reinterpret_cast<Image>(&m_frames[i].depth_image),
-          .old_state = EResourceState::Undefined,
-          .new_state = EResourceState::DepthTarget,
+          .old_state = ResourceState::Undefined,
+          .new_state = ResourceState::DepthTarget,
       });
     }
-    AU_TRY_DISCARD(device.execute_single_time_commands(
-        [&](VkCommandBuffer cmd) {
-          VulkanBackend::cmd_pipeline_barrier(reinterpret_cast<CommandBuffer>(cmd), {}, depth_barriers);
-        }));
+    AU_TRY_DISCARD(device.execute_single_time_commands([&](VkCommandBuffer cmd) {
+      VulkanBackend::cmd_pipeline_barrier(reinterpret_cast<CommandBuffer>(cmd), {}, depth_barriers);
+    }));
 
     logger.info("recreated swapchain ({}x{}x{})", m_extent.width, m_extent.height, create_info.minImageCount);
 
@@ -307,17 +310,17 @@ namespace ghi
     return recreate(device);
   }
 
-  auto VulkanSwapchain::advance_frame(VkDevice device, VkSurfaceKHR surface) -> Result<bool>
+  auto VulkanSwapchain::advance_frame(VulkanDevice &device) -> Result<bool>
   {
     const auto &frame = m_frames[m_current_sync_frame_index];
 
-    vkWaitForFences(device, 1, &frame.in_use_fence, VK_TRUE, UINT64_MAX);
+    vkWaitForFences(device.m_handle, 1, &frame.in_use_fence, VK_TRUE, UINT64_MAX);
 
-    if (surface != VK_NULL_HANDLE)
+    if (device.m_surface != VK_NULL_HANDLE)
     {
       u32 image_index{};
-      const auto result = vkAcquireNextImageKHR(device, m_handle, UINT64_MAX, frame.image_available_semaphore,
-                                                VK_NULL_HANDLE, &image_index);
+      const auto result = device.m_functions.vkAcquireNextImageKHR(
+          device.m_handle, m_handle, UINT64_MAX, frame.image_available_semaphore, VK_NULL_HANDLE, &image_index);
       if (result == VK_ERROR_OUT_OF_DATE_KHR)
       {
         return false;
@@ -333,16 +336,16 @@ namespace ghi
       m_current_frame_index = (m_current_frame_index + 1) % m_buffer_count;
     }
 
-    vkResetFences(device, 1, &frame.in_use_fence);
+    vkResetFences(device.m_handle, 1, &frame.in_use_fence);
 
     return true;
   }
 
-  auto VulkanSwapchain::present(VkQueue graphics_queue, VkSurfaceKHR surface) -> void
+  auto VulkanSwapchain::present(VulkanDevice &device) -> void
   {
     const auto &image_frame = m_frames[m_current_frame_index];
 
-    if (surface != VK_NULL_HANDLE)
+    if (device.m_surface != VK_NULL_HANDLE)
     {
       VkPresentInfoKHR present_info{};
       present_info.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
@@ -355,9 +358,9 @@ namespace ghi
         present_info.pWaitSemaphores = &image_frame.render_finished_semaphore;
       }
 
-      vkQueuePresentKHR(graphics_queue, &present_info);
+      device.m_functions.vkQueuePresentKHR(device.m_graphics_queue, &present_info);
     }
 
     m_current_sync_frame_index = (m_current_sync_frame_index + 1) % m_buffer_count;
   }
-} // namespace ghi
+} // namespace iaghi::backend

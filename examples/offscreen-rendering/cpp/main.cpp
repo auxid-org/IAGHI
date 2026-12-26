@@ -7,22 +7,24 @@
 // A copy of this license is included in the LICENSE file at the root of this project,
 // and is also available at <https://www.apache.org/licenses/LICENSE-2.0>.
 
-#include <fstream>
-#include <vector>
-
 #include <auxid/macros.hpp>
+
 #include <cstddef>
+#include <cstdio>
+#include <utility>
 
 import auxid;
 import iamath;
 import iaghi;
 import iaghi.utils;
 
-namespace ghi
-{
-  using namespace iamath;
+using namespace au;
+using namespace iaghi;
+using namespace iamath;
 
-  const auto VERTEX_SHADER_SRC = R"(
+namespace
+{
+  constexpr const char *VERTEX_SHADER = R"(
 #version 460
 layout(location = 0) in vec2 inPosition;
 layout(location = 1) in vec3 inColor;
@@ -36,7 +38,7 @@ void main()
 }
 )";
 
-  const auto FRAGMENT_SHADER_SRC = R"(
+  constexpr const char *FRAGMENT_SHADER = R"(
 #version 460
 layout(location = 0) in vec3 vColor;
 layout(location = 0) out vec4 outColor;
@@ -49,165 +51,93 @@ void main()
 
   struct Vertex
   {
-    vec2 pos;
+    vec2 position;
     vec3 color;
   };
 
-  auto main() -> Result<void>
+  // Writes a PPM file, which has no transparency.
+  auto save(const char *path, Size size, Span<const u8> pixels) -> Result<void>
   {
-    auto &logger = auxid::get_thread_logger();
+    std::FILE *file = std::fopen(path, "wb");
+    if (file == nullptr)
+      return fail(Status::IoError, "cannot write {}", path);
+    std::fprintf(file, "P6\n%u %u\n255\n", size.width, size.height);
+    for (usize i = 0; i < pixels.size(); i += 4)
+      std::fwrite(&pixels[i], 1, 3, file);
+    if (std::fclose(file) != 0)
+      return fail(Status::IoError, "cannot write {}", path);
+    return {};
+  }
 
-    InitInfo init_info{
-        .app_name = "IAGHI Offscreen Rendering",
-        .validation_enabled = true,
-        .surface_width = 800,
-        .surface_height = 600,
-        .surface_creation_callback = nullptr,
-        .surface_creation_callback_user_data = nullptr,
+  auto run() -> Result<void>
+  {
+    // Without create_surface, there is no window.
+    auto device = AU_TRY(Device::create({
+        .app_name = "Offscreen rendering",
+        .has_validation = true,
+        .width = 800,
+        .height = 600,
+    }));
+
+    const auto vertex_shader = AU_TRY(utils::create_shader_from_glsl(device, VERTEX_SHADER, ShaderStage::Vertex));
+    const auto fragment_shader = AU_TRY(utils::create_shader_from_glsl(device, FRAGMENT_SHADER, ShaderStage::Fragment));
+
+    const VertexBinding vertex_bindings[] = {{.binding = 0, .stride = sizeof(Vertex)}};
+    const VertexAttribute vertex_attributes[] = {
+        {.location = 0, .binding = 0, .format = Format::R32G32Float, .offset = offsetof(Vertex, position)},
+        {.location = 1, .binding = 0, .format = Format::R32G32B32Float, .offset = offsetof(Vertex, color)},
     };
-
-    AU_TRY_VAR(const device, create_device(init_info));
-
-    AU_TRY_DISCARD(utils::initialize(device));
-
-    AU_TRY_VAR(const vertex_shader, utils::create_shader_from_glsl(device, VERTEX_SHADER_SRC, EShaderStage::Vertex));
-    AU_TRY_VAR(const fragment_shader,
-               utils::create_shader_from_glsl(device, FRAGMENT_SHADER_SRC, EShaderStage::Fragment));
-
-    VertexInputBinding vertex_input_binding{
-        .binding = 0,
-        .stride = sizeof(Vertex),
-        .input_rate = EInputRate::Vertex,
-    };
-
-    VertexInputAttribute vertex_input_attributes[2] = {
-        {.location = 0, .binding = 0, .format = EFormat::R32G32Float, .offset = offsetof(Vertex, pos)},
-        {.location = 1, .binding = 0, .format = EFormat::R32G32B32Float, .offset = offsetof(Vertex, color)},
-    };
-
-    GraphicsPipelineDesc pipeline_desc{
+    const auto pipeline = AU_TRY(device.create_graphics_pipeline({
         .vertex_shader = vertex_shader,
         .fragment_shader = fragment_shader,
+        .has_depth_test = false,
+        .cull_mode = CullMode::None,
+        .vertex_bindings = vertex_bindings,
+        .vertex_attributes = vertex_attributes,
+    }));
 
-        .cull_mode = ECullMode::None,
-
-        .binding_layouts = {},
-        .vertex_bindings = Span<const VertexInputBinding>(&vertex_input_binding, 1),
-        .vertex_attributes = Span<const VertexInputAttribute>(vertex_input_attributes),
-        .push_constant_ranges = {},
-    };
-    AU_TRY_VAR(const pipeline, create_graphics_pipeline(device, pipeline_desc));
-
-    destroy_shaders(device, span_from({vertex_shader, fragment_shader}));
-
-    au::Vec<Vertex> vertices = {
+    const Vertex vertices[] = {
         {{0.0f, -0.5f}, {1.0f, 0.0f, 0.0f}},
         {{0.5f, 0.5f}, {0.0f, 1.0f, 0.0f}},
         {{-0.5f, 0.5f}, {0.0f, 0.0f, 1.0f}},
     };
+    const auto vertex_buffer = AU_TRY(device.create_buffer({
+        .size = sizeof(vertices),
+        .usage = BufferUsage::Vertex,
+        .data = bytes_of(vertices),
+        .name = "vertices",
+    }));
 
-    AU_TRY_VAR(vertex_buffer,
-               utils::create_device_local_buffer(device, EBufferUsage::Vertex, sizeof(Vertex) * vertices.size(),
-                                                 vertices.data(), sizeof(Vertex) * vertices.size()));
+    auto frame = AU_TRY(device.begin_frame());
+    if (!frame.has_value())
+      return fail("there is no frame");
 
-    logger.info("successfully initialized offscreen-rendering");
+    const ColorAttachment screen[] = {{}};
+    frame->begin_render_pass({.colors = screen});
+    frame->bind_pipeline(pipeline);
+    frame->bind_vertex_buffer(0, vertex_buffer);
+    frame->draw(3);
+    frame->end_render_pass();
+    AU_TRY_DISCARD(std::move(*frame).end());
 
-    const auto cmd = begin_frame(device);
-
-    cmd_begin_pipeline(cmd, pipeline);
-
-    u32 width = 800, height = 600;
-    get_swapchain_extent(device, width, height);
-
-    ColorAttachment color_attachment{
-        .texture = nullptr,
-        .clear_color = {0.0f, 0.0f, 0.0f, 1.0f},
-        .load_op_clear = true,
-        .store_op_store = true,
-    };
-
-    RenderingInfo rendering_info{
-        .width = width,
-        .height = height,
-        .color_attachments = Span<const ColorAttachment>(&color_attachment, 1),
-        .depth_attachment = nullptr,
-    };
-
-    cmd_begin_rendering(device, cmd, rendering_info);
-
-    cmd_set_viewport(cmd, 0, 0, (f32) width, (f32) height);
-    cmd_set_scissor(cmd, 0, 0, width, height);
-
-    cmd_bind_vertex_buffers(cmd, 0, span_from({vertex_buffer}), span_from({u64{0}}));
-
-    cmd_draw(cmd, 3, 1, 0, 0);
-
-    cmd_end_rendering(cmd);
-
-    cmd_end_pipeline(cmd, pipeline);
-
-    end_frame(device);
-    wait_idle(device);
-
-    // Read back the rendered image
-    std::vector<u8> pixels;
-    pixels.resize(width * height * 4);
-    AU_TRY_DISCARD(copy_backbuffer_to_cpu(device, pixels));
-
-    // Save to PPM
-    std::ofstream ppm("output.ppm", std::ios::binary);
-    ppm << "P6\n" << width << " " << height << "\n255\n";
-
-    EFormat format = get_swapchain_format(device);
-    bool is_bgra = (format == EFormat::B8G8R8A8Unorm || format == EFormat::B8G8R8A8Srgb);
-
-    for (u32 y = 0; y < height; ++y)
-    {
-      for (u32 x = 0; x < width; ++x)
-      {
-        u32 idx = (y * width + x) * 4;
-        u8 r, g, b;
-        if (is_bgra)
-        {
-          b = pixels[idx + 0];
-          g = pixels[idx + 1];
-          r = pixels[idx + 2];
-        }
-        else
-        {
-          r = pixels[idx + 0];
-          g = pixels[idx + 1];
-          b = pixels[idx + 2];
-        }
-        ppm.write(reinterpret_cast<char *>(&r), 1);
-        ppm.write(reinterpret_cast<char *>(&g), 1);
-        ppm.write(reinterpret_cast<char *>(&b), 1);
-      }
-    }
-    ppm.close();
-
-    logger.info("Saved offscreen render to output.ppm");
-
-    utils::shutdown(device);
-    destroy_pipeline(device, pipeline);
-    destroy_buffers(device, span_from({vertex_buffer}));
-    destroy_device(device);
-
-    logger.info("cleanly exited offscreen-rendering");
-
+    // Off-screen, the format is always R8G8B8A8.
+    const Size size = device.screen_size();
+    Vec<u8> pixels(static_cast<usize>(size.width) * size.height * 4);
+    AU_TRY_DISCARD(device.read_screen_into(pixels));
+    AU_TRY_DISCARD(save("output.ppm", size, pixels));
+    auxid::get_thread_logger().info("the picture is in output.ppm");
     return {};
   }
-} // namespace ghi
+} // namespace
 
 int main()
 {
-  au::auxid::MainThreadGuard _thread_guard;
+  const auxid::MainThreadGuard guard;
 
-  if (const auto res = ghi::main(); !res)
+  if (const auto result = run(); result.is_err())
   {
-    au::auxid::get_thread_logger().error("{}", res.error().describe());
-    return -1;
+    auxid::get_thread_logger().error("{}", result.unwrap_err().describe());
+    return 1;
   }
-
   return 0;
 }

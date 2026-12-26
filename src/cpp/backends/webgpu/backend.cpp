@@ -21,11 +21,12 @@ module;
 module iaghi.webgpu;
 
 import auxid;
-import iaghi.definitions;
+import iaghi.types;
+import iaghi.backend;
 
 #include "../../../internal/webgpu_macros.hpp"
 
-namespace ghi
+namespace iaghi::backend
 {
   using namespace au;
 
@@ -92,63 +93,63 @@ namespace ghi
     return format == WGPUTextureFormat_Depth24PlusStencil8 || format == WGPUTextureFormat_Depth32FloatStencil8;
   }
 
-  auto WebGPUBackend::map_format_enum_to_wgpu(EFormat format) -> WGPUTextureFormat
+  auto WebGPUBackend::map_format_enum_to_wgpu(Format format) -> WGPUTextureFormat
   {
     switch (format)
     {
-    case EFormat::Undefined:
+    case Format::Undefined:
       return WGPUTextureFormat_Undefined;
 
-    case EFormat::R8Unorm:
+    case Format::R8Unorm:
       return WGPUTextureFormat_R8Unorm;
 
-    case EFormat::R8G8B8A8Unorm:
+    case Format::R8G8B8A8Unorm:
       return WGPUTextureFormat_RGBA8Unorm;
-    case EFormat::R8G8B8A8Srgb:
+    case Format::R8G8B8A8Srgb:
       return WGPUTextureFormat_RGBA8UnormSrgb;
-    case EFormat::B8G8R8A8Srgb:
+    case Format::B8G8R8A8Srgb:
       return WGPUTextureFormat_BGRA8UnormSrgb;
-    case EFormat::B8G8R8A8Unorm:
+    case Format::B8G8R8A8Unorm:
       return WGPUTextureFormat_BGRA8Unorm;
 
-    case EFormat::R32Uint:
+    case Format::R32Uint:
       return WGPUTextureFormat_R32Uint;
-    case EFormat::R32Float:
+    case Format::R32Float:
       return WGPUTextureFormat_R32Float;
-    case EFormat::R32G32Float:
+    case Format::R32G32Float:
       return WGPUTextureFormat_RG32Float;
-    case EFormat::R32G32B32Float:
+    case Format::R32G32B32Float:
       return WGPUTextureFormat_Undefined; // Not a valid WebGPU texture format (vertex-only)
-    case EFormat::R32G32B32A32Float:
+    case Format::R32G32B32A32Float:
       return WGPUTextureFormat_RGBA32Float;
 
-    case EFormat::D16Unorm:
+    case Format::D16Unorm:
       return WGPUTextureFormat_Depth16Unorm;
-    case EFormat::D16UnormS8Uint:
-    case EFormat::D24UnormS8Uint:
+    case Format::D16UnormS8Uint:
+    case Format::D24UnormS8Uint:
       return WGPUTextureFormat_Depth24PlusStencil8;
-    case EFormat::D32Sfloat:
+    case Format::D32Sfloat:
       return WGPUTextureFormat_Depth32Float;
-    case EFormat::D32SfloatS8Uint:
+    case Format::D32SfloatS8Uint:
       return WGPUTextureFormat_Depth32FloatStencil8;
 
-    case EFormat::Bc1RgbUnormBlock:
-    case EFormat::Bc1RgbaUnormBlock:
+    case Format::Bc1RgbUnormBlock:
+    case Format::Bc1RgbaUnormBlock:
       return WGPUTextureFormat_BC1RGBAUnorm;
-    case EFormat::Bc1RgbSrgbBlock:
-    case EFormat::Bc1RgbaSrgbBlock:
+    case Format::Bc1RgbSrgbBlock:
+    case Format::Bc1RgbaSrgbBlock:
       return WGPUTextureFormat_BC1RGBAUnormSrgb;
-    case EFormat::Bc2UnormBlock:
+    case Format::Bc2UnormBlock:
       return WGPUTextureFormat_BC2RGBAUnorm;
-    case EFormat::Bc2SrgbBlock:
+    case Format::Bc2SrgbBlock:
       return WGPUTextureFormat_BC2RGBAUnormSrgb;
-    case EFormat::Bc3UnormBlock:
+    case Format::Bc3UnormBlock:
       return WGPUTextureFormat_BC3RGBAUnorm;
-    case EFormat::Bc3SrgbBlock:
+    case Format::Bc3SrgbBlock:
       return WGPUTextureFormat_BC3RGBAUnormSrgb;
-    case EFormat::Bc5UnormBlock:
+    case Format::Bc5UnormBlock:
       return WGPUTextureFormat_BC5RGUnorm;
-    case EFormat::Bc5SnormBlock:
+    case Format::Bc5SnormBlock:
       return WGPUTextureFormat_BC5RGSnorm;
 
     default:
@@ -156,96 +157,96 @@ namespace ghi
     }
   }
 
-  auto WebGPUBackend::map_wgpu_to_format_enum(WGPUTextureFormat format) -> EFormat
+  auto WebGPUBackend::map_wgpu_to_format_enum(WGPUTextureFormat format) -> Format
   {
     switch (format)
     {
     case WGPUTextureFormat_Undefined:
-      return EFormat::Undefined;
+      return Format::Undefined;
 
     case WGPUTextureFormat_R8Unorm:
-      return EFormat::R8Unorm;
+      return Format::R8Unorm;
 
     case WGPUTextureFormat_RGBA8Unorm:
-      return EFormat::R8G8B8A8Unorm;
+      return Format::R8G8B8A8Unorm;
     case WGPUTextureFormat_RGBA8UnormSrgb:
-      return EFormat::R8G8B8A8Srgb;
+      return Format::R8G8B8A8Srgb;
     case WGPUTextureFormat_BGRA8UnormSrgb:
-      return EFormat::B8G8R8A8Srgb;
+      return Format::B8G8R8A8Srgb;
     case WGPUTextureFormat_BGRA8Unorm:
-      return EFormat::B8G8R8A8Unorm;
+      return Format::B8G8R8A8Unorm;
 
     case WGPUTextureFormat_R32Uint:
-      return EFormat::R32Uint;
+      return Format::R32Uint;
     case WGPUTextureFormat_R32Float:
-      return EFormat::R32Float;
+      return Format::R32Float;
     case WGPUTextureFormat_RG32Float:
-      return EFormat::R32G32Float;
+      return Format::R32G32Float;
     case WGPUTextureFormat_RGBA32Float:
-      return EFormat::R32G32B32A32Float;
+      return Format::R32G32B32A32Float;
 
     case WGPUTextureFormat_Depth16Unorm:
-      return EFormat::D16Unorm;
+      return Format::D16Unorm;
     case WGPUTextureFormat_Depth24PlusStencil8:
-      return EFormat::D24UnormS8Uint;
+      return Format::D24UnormS8Uint;
     case WGPUTextureFormat_Depth32Float:
-      return EFormat::D32Sfloat;
+      return Format::D32Sfloat;
     case WGPUTextureFormat_Depth32FloatStencil8:
-      return EFormat::D32SfloatS8Uint;
+      return Format::D32SfloatS8Uint;
 
     case WGPUTextureFormat_BC1RGBAUnorm:
-      return EFormat::Bc1RgbaUnormBlock;
+      return Format::Bc1RgbaUnormBlock;
     case WGPUTextureFormat_BC1RGBAUnormSrgb:
-      return EFormat::Bc1RgbaSrgbBlock;
+      return Format::Bc1RgbaSrgbBlock;
     case WGPUTextureFormat_BC2RGBAUnorm:
-      return EFormat::Bc2UnormBlock;
+      return Format::Bc2UnormBlock;
     case WGPUTextureFormat_BC2RGBAUnormSrgb:
-      return EFormat::Bc2SrgbBlock;
+      return Format::Bc2SrgbBlock;
     case WGPUTextureFormat_BC3RGBAUnorm:
-      return EFormat::Bc3UnormBlock;
+      return Format::Bc3UnormBlock;
     case WGPUTextureFormat_BC3RGBAUnormSrgb:
-      return EFormat::Bc3SrgbBlock;
+      return Format::Bc3SrgbBlock;
     case WGPUTextureFormat_BC5RGUnorm:
-      return EFormat::Bc5UnormBlock;
+      return Format::Bc5UnormBlock;
     case WGPUTextureFormat_BC5RGSnorm:
-      return EFormat::Bc5SnormBlock;
+      return Format::Bc5SnormBlock;
 
     default:
-      return EFormat::Undefined;
+      return Format::Undefined;
     }
   }
 
-  auto WebGPUBackend::map_vertex_format_enum_to_wgpu(EFormat format) -> WGPUVertexFormat
+  auto WebGPUBackend::map_vertex_format_enum_to_wgpu(Format format) -> WGPUVertexFormat
   {
     switch (format)
     {
-    case EFormat::R32Uint:
+    case Format::R32Uint:
       return WGPUVertexFormat_Uint32;
-    case EFormat::R32Float:
+    case Format::R32Float:
       return WGPUVertexFormat_Float32;
-    case EFormat::R32G32Float:
+    case Format::R32G32Float:
       return WGPUVertexFormat_Float32x2;
-    case EFormat::R32G32B32Float:
+    case Format::R32G32B32Float:
       return WGPUVertexFormat_Float32x3;
-    case EFormat::R32G32B32A32Float:
+    case Format::R32G32B32A32Float:
       return WGPUVertexFormat_Float32x4;
-    case EFormat::R8G8B8A8Unorm:
+    case Format::R8G8B8A8Unorm:
       return WGPUVertexFormat_Unorm8x4;
     default:
       return WGPUVertexFormat_Force32;
     }
   }
 
-  auto WebGPUBackend::map_shader_stage_enum_to_wgpu(EShaderStage stage) -> WGPUShaderStage
+  auto WebGPUBackend::map_shader_stage_enum_to_wgpu(ShaderStage stage) -> WGPUShaderStage
   {
     WGPUShaderStage flags = WGPUShaderStage_None;
     const u32 bits = static_cast<u32>(stage);
 
-    if (bits & static_cast<u32>(EShaderStage::Vertex))
+    if (bits & static_cast<u32>(ShaderStage::Vertex))
       flags |= WGPUShaderStage_Vertex;
-    if (bits & static_cast<u32>(EShaderStage::Fragment))
+    if (bits & static_cast<u32>(ShaderStage::Fragment))
       flags |= WGPUShaderStage_Fragment;
-    if (bits & static_cast<u32>(EShaderStage::Compute))
+    if (bits & static_cast<u32>(ShaderStage::Compute))
       flags |= WGPUShaderStage_Compute;
 
     return flags;
@@ -255,89 +256,89 @@ namespace ghi
   {
     WGPUBufferUsage result = WGPUBufferUsage_None;
 
-    if (usage_flags & static_cast<u32>(EBufferUsage::Vertex))
+    if (usage_flags & static_cast<u32>(BufferUsage::Vertex))
       result |= WGPUBufferUsage_Vertex;
-    if (usage_flags & static_cast<u32>(EBufferUsage::Index))
+    if (usage_flags & static_cast<u32>(BufferUsage::Index))
       result |= WGPUBufferUsage_Index;
 
-    if ((usage_flags & static_cast<u32>(EBufferUsage::StaticUniform)) ||
-        (usage_flags & static_cast<u32>(EBufferUsage::FrameBoundUniform)) ||
-        (usage_flags & static_cast<u32>(EBufferUsage::DynamicOffsetUniform)))
+    if ((usage_flags & static_cast<u32>(BufferUsage::StaticUniform)) ||
+        (usage_flags & static_cast<u32>(BufferUsage::FrameBoundUniform)) ||
+        (usage_flags & static_cast<u32>(BufferUsage::DynamicOffsetUniform)))
     {
       result |= WGPUBufferUsage_Uniform;
     }
 
-    if ((usage_flags & static_cast<u32>(EBufferUsage::StaticStorage)) ||
-        (usage_flags & static_cast<u32>(EBufferUsage::FrameBoundStorage)) ||
-        (usage_flags & static_cast<u32>(EBufferUsage::DynamicOffsetStorage)))
+    if ((usage_flags & static_cast<u32>(BufferUsage::StaticStorage)) ||
+        (usage_flags & static_cast<u32>(BufferUsage::FrameBoundStorage)) ||
+        (usage_flags & static_cast<u32>(BufferUsage::DynamicOffsetStorage)))
     {
       result |= WGPUBufferUsage_Storage;
     }
 
-    if (usage_flags & static_cast<u32>(EBufferUsage::TransferSrc))
+    if (usage_flags & static_cast<u32>(BufferUsage::TransferSrc))
       result |= WGPUBufferUsage_CopySrc;
-    if (usage_flags & static_cast<u32>(EBufferUsage::TransferDst))
+    if (usage_flags & static_cast<u32>(BufferUsage::TransferDst))
       result |= WGPUBufferUsage_CopyDst;
-    if (usage_flags & static_cast<u32>(EBufferUsage::Indirect))
+    if (usage_flags & static_cast<u32>(BufferUsage::Indirect))
       result |= WGPUBufferUsage_Indirect;
 
     return result;
   }
 
-  auto WebGPUBackend::map_input_rate_enum_to_wgpu(EInputRate rate) -> WGPUVertexStepMode
+  auto WebGPUBackend::map_input_rate_enum_to_wgpu(InputRate rate) -> WGPUVertexStepMode
   {
     switch (rate)
     {
-    case EInputRate::Instance:
+    case InputRate::Instance:
       return WGPUVertexStepMode_Instance;
-    case EInputRate::Vertex:
+    case InputRate::Vertex:
     default:
       return WGPUVertexStepMode_Vertex;
     }
   }
 
-  auto WebGPUBackend::map_cull_mode_to_wgpu(ECullMode mode) -> WGPUCullMode
+  auto WebGPUBackend::map_cull_mode_to_wgpu(CullMode mode) -> WGPUCullMode
   {
     switch (mode)
     {
-    case ECullMode::Back:
+    case CullMode::Back:
       return WGPUCullMode_Back;
-    case ECullMode::Front:
+    case CullMode::Front:
       return WGPUCullMode_Front;
-    case ECullMode::None:
+    case CullMode::None:
     default:
       return WGPUCullMode_None;
     }
   }
 
-  auto WebGPUBackend::map_primitive_type_to_wgpu(EPrimitiveType type) -> WGPUPrimitiveTopology
+  auto WebGPUBackend::map_primitive_type_to_wgpu(PrimitiveType type) -> WGPUPrimitiveTopology
   {
     switch (type)
     {
-    case EPrimitiveType::PointList:
+    case PrimitiveType::PointList:
       return WGPUPrimitiveTopology_PointList;
-    case EPrimitiveType::LineList:
+    case PrimitiveType::LineList:
       return WGPUPrimitiveTopology_LineList;
-    case EPrimitiveType::LineStrip:
+    case PrimitiveType::LineStrip:
       return WGPUPrimitiveTopology_LineStrip;
-    case EPrimitiveType::TriangleStrip:
+    case PrimitiveType::TriangleStrip:
       return WGPUPrimitiveTopology_TriangleStrip;
-    case EPrimitiveType::TriangleList:
+    case PrimitiveType::TriangleList:
     default:
       return WGPUPrimitiveTopology_TriangleList;
     }
   }
 
-  auto WebGPUBackend::map_blend_mode_to_wgpu(EBlendMode mode, WGPUBlendState &out_state) -> bool
+  auto WebGPUBackend::map_blend_mode_to_wgpu(BlendMode mode, WGPUBlendState &out_state) -> bool
   {
     out_state = WGPU_BLEND_STATE_INIT;
 
     switch (mode)
     {
-    case EBlendMode::Opaque:
+    case BlendMode::Opaque:
       return false;
 
-    case EBlendMode::Alpha:
+    case BlendMode::Alpha:
       out_state.color.srcFactor = WGPUBlendFactor_SrcAlpha;
       out_state.color.dstFactor = WGPUBlendFactor_OneMinusSrcAlpha;
       out_state.color.operation = WGPUBlendOperation_Add;
@@ -346,7 +347,7 @@ namespace ghi
       out_state.alpha.operation = WGPUBlendOperation_Add;
       return true;
 
-    case EBlendMode::Premultiplied:
+    case BlendMode::Premultiplied:
       out_state.color.srcFactor = WGPUBlendFactor_One;
       out_state.color.dstFactor = WGPUBlendFactor_OneMinusSrcAlpha;
       out_state.color.operation = WGPUBlendOperation_Add;
@@ -355,7 +356,7 @@ namespace ghi
       out_state.alpha.operation = WGPUBlendOperation_Add;
       return true;
 
-    case EBlendMode::Additive:
+    case BlendMode::Additive:
       out_state.color.srcFactor = WGPUBlendFactor_One;
       out_state.color.dstFactor = WGPUBlendFactor_One;
       out_state.color.operation = WGPUBlendOperation_Add;
@@ -364,7 +365,7 @@ namespace ghi
       out_state.alpha.operation = WGPUBlendOperation_Add;
       return true;
 
-    case EBlendMode::Multiply:
+    case BlendMode::Multiply:
       out_state.color.srcFactor = WGPUBlendFactor_Dst;
       out_state.color.dstFactor = WGPUBlendFactor_Zero;
       out_state.color.operation = WGPUBlendOperation_Add;
@@ -373,7 +374,7 @@ namespace ghi
       out_state.alpha.operation = WGPUBlendOperation_Add;
       return true;
 
-    case EBlendMode::Modulate:
+    case BlendMode::Modulate:
       out_state.color.srcFactor = WGPUBlendFactor_Zero;
       out_state.color.dstFactor = WGPUBlendFactor_Src;
       out_state.color.operation = WGPUBlendOperation_Add;
@@ -386,9 +387,9 @@ namespace ghi
       return false;
     }
   }
-} // namespace ghi
+} // namespace iaghi::backend
 
-namespace ghi
+namespace iaghi::backend
 {
   auto WebGPUBackend::create_device(const InitInfo &init_info) -> Result<Device>
   {
@@ -417,7 +418,7 @@ namespace ghi
     return dev->m_swapchain.recreate(*dev, width, height);
   }
 
-  auto WebGPUBackend::get_swapchain_format(Device device) -> EFormat
+  auto WebGPUBackend::get_swapchain_format(Device device) -> Format
   {
     auto *dev = reinterpret_cast<WebGPUDevice *>(device);
     return map_wgpu_to_format_enum(dev->m_swapchain.get_color_format());
@@ -436,24 +437,24 @@ namespace ghi
     return dev->m_swapchain.get_backbuffer_image_count();
   }
 
-  auto WebGPUBackend::begin_frame(Device device) -> CommandBuffer
+  auto WebGPUBackend::begin_frame(Device device) -> Result<CommandBuffer>
   {
     auto *dev = reinterpret_cast<WebGPUDevice *>(device);
 
-    auto acq = dev->m_swapchain.acquire_next(*dev);
-    if (!acq || !acq.unwrap())
-      return nullptr;
+    const bool has_image = AU_TRY(dev->m_swapchain.acquire_next(*dev));
+    if (!has_image)
+      return CommandBuffer{};
 
     WGPUCommandEncoderDescriptor enc_desc = WGPU_COMMAND_ENCODER_DESCRIPTOR_INIT;
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(dev->m_device, &enc_desc);
     if (!encoder)
-      return nullptr;
+      return fail("Failed to create WebGPU command encoder");
 
     dev->m_frame_cmd.reset(dev, encoder);
     return reinterpret_cast<CommandBuffer>(&dev->m_frame_cmd);
   }
 
-  auto WebGPUBackend::end_frame(Device device) -> void
+  auto WebGPUBackend::end_frame(Device device) -> Result<void>
   {
     auto *dev = reinterpret_cast<WebGPUDevice *>(device);
 
@@ -465,6 +466,9 @@ namespace ghi
     }
 
     dev->m_swapchain.present(*dev);
+    if (!cmd)
+      return fail("Failed to finish the WebGPU commands of a frame");
+    return {};
   }
 
   auto WebGPUBackend::get_active_frame_index(Device device) -> u32
@@ -487,7 +491,7 @@ namespace ghi
 
     const u32 width = dev->m_swapchain.get_width();
     const u32 height = dev->m_swapchain.get_height();
-    const u32 bpp = ghi::get_format_byte_size(map_wgpu_to_format_enum(dev->m_swapchain.get_color_format()));
+    const u32 bpp = iaghi::get_format_byte_size(map_wgpu_to_format_enum(dev->m_swapchain.get_color_format()));
     const u32 unaligned_row = width * bpp;
     const u64 expected_size = static_cast<u64>(unaligned_row) * height;
 
@@ -581,9 +585,9 @@ namespace ghi
   {
     return reinterpret_cast<WebGPUDevice *>(device)->execute_single_time_commands(commands_callback);
   }
-} // namespace ghi
+} // namespace iaghi::backend
 
-namespace ghi
+namespace iaghi::backend
 {
   auto WebGPUBackend::cmd_copy_buffer(CommandBuffer cmd, Buffer src, Buffer dst, u64 size, u64 src_offset,
                                       u64 dst_offset) -> void
@@ -918,4 +922,4 @@ namespace ghi
     AU_UNUSED(buffer_barriers);
     AU_UNUSED(image_barriers);
   }
-} // namespace ghi
+} // namespace iaghi::backend

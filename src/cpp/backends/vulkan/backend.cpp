@@ -29,9 +29,10 @@ import auxid;
 module iaghi.vulkan;
 
 import auxid;
-import iaghi.definitions;
+import iaghi.types;
+import iaghi.backend;
 
-namespace ghi
+namespace iaghi::backend
 {
   using namespace au;
   auto VulkanBackend::is_vk_depth_format(VkFormat format) -> bool
@@ -47,66 +48,66 @@ namespace ghi
             format == VK_FORMAT_D32_SFLOAT_S8_UINT);
   }
 
-  auto VulkanBackend::map_format_enum_to_vk(EFormat format) -> VkFormat
+  auto VulkanBackend::map_format_enum_to_vk(Format format) -> VkFormat
   {
     switch (format)
     {
-    case EFormat::Undefined:
+    case Format::Undefined:
       return VK_FORMAT_UNDEFINED;
 
-    case EFormat::R8Unorm:
+    case Format::R8Unorm:
       return VK_FORMAT_R8_UNORM;
 
-    case EFormat::R8G8B8A8Unorm:
+    case Format::R8G8B8A8Unorm:
       return VK_FORMAT_R8G8B8A8_UNORM;
-    case EFormat::R8G8B8A8Srgb:
+    case Format::R8G8B8A8Srgb:
       return VK_FORMAT_R8G8B8A8_SRGB;
-    case EFormat::B8G8R8A8Srgb:
+    case Format::B8G8R8A8Srgb:
       return VK_FORMAT_B8G8R8A8_SRGB;
-    case EFormat::B8G8R8A8Unorm:
+    case Format::B8G8R8A8Unorm:
       return VK_FORMAT_B8G8R8A8_UNORM;
 
-    case EFormat::R32Uint:
+    case Format::R32Uint:
       return VK_FORMAT_R32_UINT;
-    case EFormat::R32Float:
+    case Format::R32Float:
       return VK_FORMAT_R32_SFLOAT;
-    case EFormat::R32G32Float:
+    case Format::R32G32Float:
       return VK_FORMAT_R32G32_SFLOAT;
-    case EFormat::R32G32B32Float:
+    case Format::R32G32B32Float:
       return VK_FORMAT_R32G32B32_SFLOAT;
-    case EFormat::R32G32B32A32Float:
+    case Format::R32G32B32A32Float:
       return VK_FORMAT_R32G32B32A32_SFLOAT;
 
-    case EFormat::D16Unorm:
+    case Format::D16Unorm:
       return VK_FORMAT_D16_UNORM;
-    case EFormat::D16UnormS8Uint:
+    case Format::D16UnormS8Uint:
       return VK_FORMAT_D16_UNORM_S8_UINT;
-    case EFormat::D24UnormS8Uint:
+    case Format::D24UnormS8Uint:
       return VK_FORMAT_D24_UNORM_S8_UINT;
-    case EFormat::D32Sfloat:
+    case Format::D32Sfloat:
       return VK_FORMAT_D32_SFLOAT;
-    case EFormat::D32SfloatS8Uint:
+    case Format::D32SfloatS8Uint:
       return VK_FORMAT_D32_SFLOAT_S8_UINT;
 
-    case EFormat::Bc1RgbUnormBlock:
+    case Format::Bc1RgbUnormBlock:
       return VK_FORMAT_BC1_RGB_UNORM_BLOCK;
-    case EFormat::Bc1RgbSrgbBlock:
+    case Format::Bc1RgbSrgbBlock:
       return VK_FORMAT_BC1_RGB_SRGB_BLOCK;
-    case EFormat::Bc1RgbaUnormBlock:
+    case Format::Bc1RgbaUnormBlock:
       return VK_FORMAT_BC1_RGBA_UNORM_BLOCK;
-    case EFormat::Bc1RgbaSrgbBlock:
+    case Format::Bc1RgbaSrgbBlock:
       return VK_FORMAT_BC1_RGBA_SRGB_BLOCK;
-    case EFormat::Bc2UnormBlock:
+    case Format::Bc2UnormBlock:
       return VK_FORMAT_BC2_UNORM_BLOCK;
-    case EFormat::Bc2SrgbBlock:
+    case Format::Bc2SrgbBlock:
       return VK_FORMAT_BC2_SRGB_BLOCK;
-    case EFormat::Bc3UnormBlock:
+    case Format::Bc3UnormBlock:
       return VK_FORMAT_BC3_UNORM_BLOCK;
-    case EFormat::Bc3SrgbBlock:
+    case Format::Bc3SrgbBlock:
       return VK_FORMAT_BC3_SRGB_BLOCK;
-    case EFormat::Bc5UnormBlock:
+    case Format::Bc5UnormBlock:
       return VK_FORMAT_BC5_UNORM_BLOCK;
-    case EFormat::Bc5SnormBlock:
+    case Format::Bc5SnormBlock:
       return VK_FORMAT_BC5_SNORM_BLOCK;
 
     default:
@@ -114,87 +115,87 @@ namespace ghi
     }
   }
 
-  auto VulkanBackend::map_vk_to_format_enum(VkFormat format) -> EFormat
+  auto VulkanBackend::map_vk_to_format_enum(VkFormat format) -> Format
   {
     switch (format)
     {
     case VK_FORMAT_UNDEFINED:
-      return EFormat::Undefined;
+      return Format::Undefined;
 
     case VK_FORMAT_R8_UNORM:
-      return EFormat::R8Unorm;
+      return Format::R8Unorm;
 
     case VK_FORMAT_R8G8B8A8_UNORM:
-      return EFormat::R8G8B8A8Unorm;
+      return Format::R8G8B8A8Unorm;
     case VK_FORMAT_R8G8B8A8_SRGB:
-      return EFormat::R8G8B8A8Srgb;
+      return Format::R8G8B8A8Srgb;
     case VK_FORMAT_B8G8R8A8_SRGB:
-      return EFormat::B8G8R8A8Srgb;
+      return Format::B8G8R8A8Srgb;
     case VK_FORMAT_B8G8R8A8_UNORM:
-      return EFormat::B8G8R8A8Unorm;
+      return Format::B8G8R8A8Unorm;
 
     case VK_FORMAT_R32_UINT:
-      return EFormat::R32Uint;
+      return Format::R32Uint;
     case VK_FORMAT_R32_SFLOAT:
-      return EFormat::R32Float;
+      return Format::R32Float;
     case VK_FORMAT_R32G32_SFLOAT:
-      return EFormat::R32G32Float;
+      return Format::R32G32Float;
     case VK_FORMAT_R32G32B32_SFLOAT:
-      return EFormat::R32G32B32Float;
+      return Format::R32G32B32Float;
     case VK_FORMAT_R32G32B32A32_SFLOAT:
-      return EFormat::R32G32B32A32Float;
+      return Format::R32G32B32A32Float;
 
     case VK_FORMAT_D16_UNORM:
-      return EFormat::D16Unorm;
+      return Format::D16Unorm;
     case VK_FORMAT_D16_UNORM_S8_UINT:
-      return EFormat::D16UnormS8Uint;
+      return Format::D16UnormS8Uint;
     case VK_FORMAT_D24_UNORM_S8_UINT:
-      return EFormat::D24UnormS8Uint;
+      return Format::D24UnormS8Uint;
     case VK_FORMAT_D32_SFLOAT:
-      return EFormat::D32Sfloat;
+      return Format::D32Sfloat;
     case VK_FORMAT_D32_SFLOAT_S8_UINT:
-      return EFormat::D32SfloatS8Uint;
+      return Format::D32SfloatS8Uint;
 
     case VK_FORMAT_BC1_RGB_UNORM_BLOCK:
-      return EFormat::Bc1RgbUnormBlock;
+      return Format::Bc1RgbUnormBlock;
     case VK_FORMAT_BC1_RGB_SRGB_BLOCK:
-      return EFormat::Bc1RgbSrgbBlock;
+      return Format::Bc1RgbSrgbBlock;
     case VK_FORMAT_BC1_RGBA_UNORM_BLOCK:
-      return EFormat::Bc1RgbaUnormBlock;
+      return Format::Bc1RgbaUnormBlock;
     case VK_FORMAT_BC1_RGBA_SRGB_BLOCK:
-      return EFormat::Bc1RgbaSrgbBlock;
+      return Format::Bc1RgbaSrgbBlock;
     case VK_FORMAT_BC2_UNORM_BLOCK:
-      return EFormat::Bc2UnormBlock;
+      return Format::Bc2UnormBlock;
     case VK_FORMAT_BC2_SRGB_BLOCK:
-      return EFormat::Bc2SrgbBlock;
+      return Format::Bc2SrgbBlock;
     case VK_FORMAT_BC3_UNORM_BLOCK:
-      return EFormat::Bc3UnormBlock;
+      return Format::Bc3UnormBlock;
     case VK_FORMAT_BC3_SRGB_BLOCK:
-      return EFormat::Bc3SrgbBlock;
+      return Format::Bc3SrgbBlock;
     case VK_FORMAT_BC5_UNORM_BLOCK:
-      return EFormat::Bc5UnormBlock;
+      return Format::Bc5UnormBlock;
     case VK_FORMAT_BC5_SNORM_BLOCK:
-      return EFormat::Bc5SnormBlock;
+      return Format::Bc5SnormBlock;
 
     default:
-      return EFormat::Undefined;
+      return Format::Undefined;
     }
   }
 
-  auto VulkanBackend::map_shader_stage_enum_to_vk(EShaderStage stage) -> VkShaderStageFlags
+  auto VulkanBackend::map_shader_stage_enum_to_vk(ShaderStage stage) -> VkShaderStageFlags
   {
     VkShaderStageFlags vk_flags = 0;
     const u32 stage_bits = static_cast<u32>(stage);
 
-    if (stage_bits & static_cast<u32>(EShaderStage::Vertex))
+    if (stage_bits & static_cast<u32>(ShaderStage::Vertex))
     {
       vk_flags |= VK_SHADER_STAGE_VERTEX_BIT;
     }
-    if (stage_bits & static_cast<u32>(EShaderStage::Fragment))
+    if (stage_bits & static_cast<u32>(ShaderStage::Fragment))
     {
       vk_flags |= VK_SHADER_STAGE_FRAGMENT_BIT;
     }
-    if (stage_bits & static_cast<u32>(EShaderStage::Compute))
+    if (stage_bits & static_cast<u32>(ShaderStage::Compute))
     {
       vk_flags |= VK_SHADER_STAGE_COMPUTE_BIT;
     }
@@ -206,41 +207,41 @@ namespace ghi
   {
     VkBufferUsageFlags result = 0;
 
-    if (usage_flags & static_cast<u32>(EBufferUsage::Vertex))
+    if (usage_flags & static_cast<u32>(BufferUsage::Vertex))
     {
       result |= VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
     }
 
-    if (usage_flags & static_cast<u32>(EBufferUsage::Index))
+    if (usage_flags & static_cast<u32>(BufferUsage::Index))
     {
       result |= VK_BUFFER_USAGE_INDEX_BUFFER_BIT;
     }
 
-    if ((usage_flags & static_cast<u32>(EBufferUsage::StaticUniform)) ||
-        (usage_flags & static_cast<u32>(EBufferUsage::FrameBoundUniform)) ||
-        (usage_flags & static_cast<u32>(EBufferUsage::DynamicOffsetUniform)))
+    if ((usage_flags & static_cast<u32>(BufferUsage::StaticUniform)) ||
+        (usage_flags & static_cast<u32>(BufferUsage::FrameBoundUniform)) ||
+        (usage_flags & static_cast<u32>(BufferUsage::DynamicOffsetUniform)))
     {
       result |= VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
     }
 
-    if ((usage_flags & static_cast<u32>(EBufferUsage::StaticStorage)) ||
-        (usage_flags & static_cast<u32>(EBufferUsage::FrameBoundStorage)) ||
-        (usage_flags & static_cast<u32>(EBufferUsage::DynamicOffsetStorage)))
+    if ((usage_flags & static_cast<u32>(BufferUsage::StaticStorage)) ||
+        (usage_flags & static_cast<u32>(BufferUsage::FrameBoundStorage)) ||
+        (usage_flags & static_cast<u32>(BufferUsage::DynamicOffsetStorage)))
     {
       result |= VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
     }
 
-    if (usage_flags & static_cast<u32>(EBufferUsage::TransferSrc))
+    if (usage_flags & static_cast<u32>(BufferUsage::TransferSrc))
     {
       result |= VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
     }
 
-    if (usage_flags & static_cast<u32>(EBufferUsage::TransferDst))
+    if (usage_flags & static_cast<u32>(BufferUsage::TransferDst))
     {
       result |= VK_BUFFER_USAGE_TRANSFER_DST_BIT;
     }
 
-    if (usage_flags & static_cast<u32>(EBufferUsage::Indirect))
+    if (usage_flags & static_cast<u32>(BufferUsage::Indirect))
     {
       result |= VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT;
     }
@@ -248,27 +249,27 @@ namespace ghi
     return result;
   }
 
-  auto VulkanBackend::map_descriptor_type_enum_to_vk(EDescriptorType type) -> VkDescriptorType
+  auto VulkanBackend::map_descriptor_type_enum_to_vk(BindingType type) -> VkDescriptorType
   {
     switch (type)
     {
-    case EDescriptorType::UniformBuffer:
+    case BindingType::UniformBuffer:
       return VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-    case EDescriptorType::StorageBuffer:
+    case BindingType::StorageBuffer:
       return VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
 
-    case EDescriptorType::DynamicUniformBuffer:
+    case BindingType::DynamicUniformBuffer:
       return VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
-    case EDescriptorType::DynamicStorageBuffer:
+    case BindingType::DynamicStorageBuffer:
       return VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC;
 
-    case EDescriptorType::SampledImage:
+    case BindingType::SampledImage:
       return VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-    case EDescriptorType::StorageImage:
+    case BindingType::StorageImage:
       return VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
-    case EDescriptorType::Sampler:
+    case BindingType::Sampler:
       return VK_DESCRIPTOR_TYPE_SAMPLER;
-    case EDescriptorType::CombinedImageSampler:
+    case BindingType::CombinedImageSampler:
       return VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
 
     default:
@@ -276,69 +277,69 @@ namespace ghi
     }
   }
 
-  auto VulkanBackend::map_input_rate_enum_to_vk(EInputRate rate) -> VkVertexInputRate
+  auto VulkanBackend::map_input_rate_enum_to_vk(InputRate rate) -> VkVertexInputRate
   {
     switch (rate)
     {
-    case EInputRate::Vertex:
+    case InputRate::Vertex:
       return VK_VERTEX_INPUT_RATE_VERTEX;
-    case EInputRate::Instance:
+    case InputRate::Instance:
       return VK_VERTEX_INPUT_RATE_INSTANCE;
     default:
       return VK_VERTEX_INPUT_RATE_VERTEX;
     }
   }
 
-  auto VulkanBackend::map_polygon_mode_to_vk(EPolygonMode mode) -> VkPolygonMode
+  auto VulkanBackend::map_polygon_mode_to_vk(PolygonMode mode) -> VkPolygonMode
   {
     switch (mode)
     {
-    case EPolygonMode::Fill:
+    case PolygonMode::Fill:
       return VK_POLYGON_MODE_FILL;
-    case EPolygonMode::Line:
+    case PolygonMode::Line:
       return VK_POLYGON_MODE_LINE;
-    case EPolygonMode::Point:
+    case PolygonMode::Point:
       return VK_POLYGON_MODE_POINT;
     default:
       return VK_POLYGON_MODE_FILL;
     }
   }
 
-  auto VulkanBackend::map_cull_mode_to_vk(ECullMode mode) -> VkCullModeFlags
+  auto VulkanBackend::map_cull_mode_to_vk(CullMode mode) -> VkCullModeFlags
   {
     switch (mode)
     {
-    case ECullMode::None:
+    case CullMode::None:
       return VK_CULL_MODE_NONE;
-    case ECullMode::Back:
+    case CullMode::Back:
       return VK_CULL_MODE_BACK_BIT;
-    case ECullMode::Front:
+    case CullMode::Front:
       return VK_CULL_MODE_FRONT_BIT;
     default:
       return VK_CULL_MODE_NONE;
     }
   }
 
-  auto VulkanBackend::map_primitive_type_to_vk(EPrimitiveType type) -> VkPrimitiveTopology
+  auto VulkanBackend::map_primitive_type_to_vk(PrimitiveType type) -> VkPrimitiveTopology
   {
     switch (type)
     {
-    case EPrimitiveType::PointList:
+    case PrimitiveType::PointList:
       return VK_PRIMITIVE_TOPOLOGY_POINT_LIST;
-    case EPrimitiveType::LineList:
+    case PrimitiveType::LineList:
       return VK_PRIMITIVE_TOPOLOGY_LINE_LIST;
-    case EPrimitiveType::LineStrip:
+    case PrimitiveType::LineStrip:
       return VK_PRIMITIVE_TOPOLOGY_LINE_STRIP;
-    case EPrimitiveType::TriangleList:
+    case PrimitiveType::TriangleList:
       return VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
-    case EPrimitiveType::TriangleStrip:
+    case PrimitiveType::TriangleStrip:
       return VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
     default:
       return VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
     }
   }
 
-  auto VulkanBackend::map_blend_mode_to_vk(EBlendMode mode) -> VkPipelineColorBlendAttachmentState
+  auto VulkanBackend::map_blend_mode_to_vk(BlendMode mode) -> VkPipelineColorBlendAttachmentState
   {
     VkPipelineColorBlendAttachmentState state{};
     state.colorWriteMask =
@@ -346,11 +347,11 @@ namespace ghi
 
     switch (mode)
     {
-    case EBlendMode::Opaque:
+    case BlendMode::Opaque:
       state.blendEnable = VK_FALSE;
       break;
 
-    case EBlendMode::Alpha:
+    case BlendMode::Alpha:
       state.blendEnable = VK_TRUE;
       state.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
       state.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
@@ -360,7 +361,7 @@ namespace ghi
       state.alphaBlendOp = VK_BLEND_OP_ADD;
       break;
 
-    case EBlendMode::Premultiplied:
+    case BlendMode::Premultiplied:
       state.blendEnable = VK_TRUE;
       state.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
       state.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
@@ -370,7 +371,7 @@ namespace ghi
       state.alphaBlendOp = VK_BLEND_OP_ADD;
       break;
 
-    case EBlendMode::Additive:
+    case BlendMode::Additive:
       state.blendEnable = VK_TRUE;
       state.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
       state.dstColorBlendFactor = VK_BLEND_FACTOR_ONE;
@@ -380,7 +381,7 @@ namespace ghi
       state.alphaBlendOp = VK_BLEND_OP_ADD;
       break;
 
-    case EBlendMode::Multiply:
+    case BlendMode::Multiply:
       state.blendEnable = VK_TRUE;
       state.srcColorBlendFactor = VK_BLEND_FACTOR_DST_COLOR;
       state.dstColorBlendFactor = VK_BLEND_FACTOR_ZERO;
@@ -390,7 +391,7 @@ namespace ghi
       state.alphaBlendOp = VK_BLEND_OP_ADD;
       break;
 
-    case EBlendMode::Modulate:
+    case BlendMode::Modulate:
       state.blendEnable = VK_TRUE;
       state.srcColorBlendFactor = VK_BLEND_FACTOR_ZERO;
       state.dstColorBlendFactor = VK_BLEND_FACTOR_SRC_COLOR;
@@ -407,9 +408,9 @@ namespace ghi
 
     return state;
   }
-} // namespace ghi
+} // namespace iaghi::backend
 
-namespace ghi
+namespace iaghi::backend
 {
   auto VulkanBackend::create_device(const InitInfo &init_info) -> Result<Device>
   {
@@ -438,7 +439,7 @@ namespace ghi
     return {};
   }
 
-  auto VulkanBackend::get_swapchain_format(Device device) -> EFormat
+  auto VulkanBackend::get_swapchain_format(Device device) -> Format
   {
     const auto dev = reinterpret_cast<VulkanDevice *>(device);
     return map_vk_to_format_enum(dev->m_swapchain.get_color_format());
@@ -458,18 +459,15 @@ namespace ghi
     return dev->m_swapchain.get_backbuffer_image_count();
   }
 
-  auto VulkanBackend::begin_frame(Device device) -> CommandBuffer
+  auto VulkanBackend::begin_frame(Device device) -> Result<CommandBuffer>
   {
     const auto dev = reinterpret_cast<VulkanDevice *>(device);
 
-    auto advance_res = dev->m_swapchain.advance_frame(dev->m_handle, dev->m_surface);
-    if (!advance_res)
-      return VK_NULL_HANDLE;
-
-    if (!advance_res.unwrap())
+    const bool has_image = AU_TRY(dev->m_swapchain.advance_frame(*dev));
+    if (!has_image)
     {
-      (void) dev->m_swapchain.recreate(*dev);
-      return VK_NULL_HANDLE;
+      AU_TRY_DISCARD(dev->m_swapchain.recreate(*dev));
+      return CommandBuffer{};
     }
 
     const auto &frame = dev->m_swapchain.get_frame();
@@ -478,7 +476,7 @@ namespace ghi
         .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
         .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
     };
-    vkBeginCommandBuffer(frame.command_buffer, &begin_info);
+    VK_CALL(vkBeginCommandBuffer(frame.command_buffer, &begin_info), "Beginning a frame");
 
     VkImageMemoryBarrier2 image_barrier = {
         .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
@@ -510,7 +508,7 @@ namespace ghi
     return reinterpret_cast<CommandBuffer>(frame.command_buffer);
   }
 
-  auto VulkanBackend::end_frame(Device device) -> void
+  auto VulkanBackend::end_frame(Device device) -> Result<void>
   {
     const auto dev = reinterpret_cast<VulkanDevice *>(device);
 
@@ -545,9 +543,11 @@ namespace ghi
     };
     vkCmdPipelineBarrier2(frame.command_buffer, &dep_info);
 
-    vkEndCommandBuffer(frame.command_buffer);
+    VK_CALL(vkEndCommandBuffer(frame.command_buffer), "Ending a frame");
 
-    dev->submit_and_present(frame.command_buffer, frame.in_use_fence);
+    if (!dev->submit_and_present(frame.command_buffer, frame.in_use_fence))
+      return fail(Status::Failed, "the GPU did not take the frame");
+    return {};
   }
 
   auto VulkanBackend::get_active_frame_index(Device device) -> u32
@@ -571,7 +571,7 @@ namespace ghi
     dev->get_swapchain().get_backbuffer_images(color_img, depth_img);
 
     const auto extent = dev->get_swapchain().get_extent();
-    const u32 format_size = ghi::get_format_byte_size(map_vk_to_format_enum(dev->get_swapchain().get_color_format()));
+    const u32 format_size = iaghi::get_format_byte_size(map_vk_to_format_enum(dev->get_swapchain().get_color_format()));
     const u64 expected_size = static_cast<u64>(extent.width) * static_cast<u64>(extent.height) * format_size;
 
     if (out_data.size() < expected_size)
@@ -677,9 +677,9 @@ namespace ghi
     return dev->execute_single_time_commands(
         [=](VkCommandBuffer cmd) { commands_callback(reinterpret_cast<CommandBuffer>(cmd)); });
   }
-} // namespace ghi
+} // namespace iaghi::backend
 
-namespace ghi
+namespace iaghi::backend
 {
   auto VulkanBackend::cmd_copy_buffer(CommandBuffer cmd, Buffer src, Buffer dst, u64 size, u64 src_offset,
                                       u64 dst_offset) -> void
@@ -915,30 +915,30 @@ namespace ghi
       VkImageLayout layout;
     };
 
-    auto GetStateInfo = [](EResourceState state) -> VulkanResourceStateInfo {
+    auto GetStateInfo = [](ResourceState state) -> VulkanResourceStateInfo {
       switch (state)
       {
-      case EResourceState::Undefined:
+      case ResourceState::Undefined:
         return {VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, 0, VK_IMAGE_LAYOUT_UNDEFINED};
 
-      case EResourceState::GeneralRead:
+      case ResourceState::GeneralRead:
         return {VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT,
                 VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
 
-      case EResourceState::GeneralWrite:
+      case ResourceState::GeneralWrite:
         return {VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_IMAGE_LAYOUT_GENERAL};
 
-      case EResourceState::ColorTarget:
+      case ResourceState::ColorTarget:
         return {VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                 VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
                 VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
 
-      case EResourceState::DepthTarget:
+      case ResourceState::DepthTarget:
         return {VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
                 VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
                 VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL};
 
-      case EResourceState::Present:
+      case ResourceState::Present:
         return {VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT, 0, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR};
 
       default:
@@ -1024,4 +1024,4 @@ namespace ghi
 
     vkCmdPipelineBarrier2(reinterpret_cast<VkCommandBuffer>(cmd), &dep_info);
   }
-} // namespace ghi
+} // namespace iaghi::backend

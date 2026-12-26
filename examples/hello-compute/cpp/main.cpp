@@ -7,221 +7,102 @@
 // A copy of this license is included in the LICENSE file at the root of this project,
 // and is also available at <https://www.apache.org/licenses/LICENSE-2.0>.
 
-#include <cstring>
-#include <utility>
-
 #include <auxid/macros.hpp>
 
 import auxid;
 import iaghi;
 import iaghi.utils;
 
-namespace ghi
+using namespace au;
+using namespace iaghi;
+
+namespace
 {
-  const auto COMPUTE_SHADER_SRC = R"(
-    #version 460
-#extension GL_EXT_nonuniform_qualifier : enable
+  constexpr const char *SHADER = R"(
+#version 460
+layout(local_size_x = 256) in;
 
-layout(local_size_x = 256, local_size_y = 1, local_size_z = 1) in;
+layout(set = 0, binding = 0) readonly buffer Input { float data[]; } source;
+layout(set = 0, binding = 1) writeonly buffer Output { float data[]; } result;
 
-layout(binding = 0, set = 0) buffer InputBuffer {
-    float data[];
-} inputs[];
+layout(push_constant) uniform Constants { uint count; };
 
-layout(binding = 1, set = 0) buffer OutputBuffer {
-    float data[];
-} outputs[];
-
-layout(push_constant) uniform Constants {
-    uint num_elements;
-} push_constants;
-
-void main() {
+void main()
+{
     uint index = gl_GlobalInvocationID.x;
-    if (index >= push_constants.num_elements) {
-        return;
-    }
-
-    // Multiply by 2.0 to show some compute work happening
-    outputs[0].data[index] = inputs[0].data[index] * 2.0;
+    if (index < count)
+        result.data[index] = source.data[index] * 2.0;
 }
-    )";
+)";
 
-  auto main() -> Result<void>
+  auto run() -> Result<void>
   {
-    auto &logger = auxid::get_thread_logger();
+    auto device = AU_TRY(Device::create({.app_name = "Hello compute", .has_validation = true}));
 
-    InitInfo init_info{
-        .app_name = "hello-compute",
-        .validation_enabled = true,
-        .surface_width = 1,
-        .surface_height = 1,
-        .surface_creation_callback = nullptr,
-        .surface_creation_callback_user_data = nullptr,
+    constexpr u32 COUNT = 1024;
+    Vec<f32> values(COUNT);
+    for (u32 i = 0; i < COUNT; ++i)
+      values[i] = static_cast<f32>(i);
+
+    const auto source = AU_TRY(device.create_buffer({
+        .size = COUNT * sizeof(f32),
+        .usage = BufferUsage::StaticStorage,
+        .data = bytes_of(values),
+        .name = "source",
+    }));
+    const auto result = AU_TRY(device.create_buffer({
+        .size = COUNT * sizeof(f32),
+        .usage = BufferUsage::StaticStorage,
+        .is_cpu_visible = true,
+        .name = "result",
+    }));
+
+    const BindingLayoutEntry entries[] = {
+        {.binding = 0, .stages = ShaderStage::Compute, .type = BindingType::StorageBuffer},
+        {.binding = 1, .stages = ShaderStage::Compute, .type = BindingType::StorageBuffer},
     };
+    const auto layout = AU_TRY(device.create_binding_layout(entries));
+    const auto table = AU_TRY(device.create_descriptor_table(layout));
+    const DescriptorUpdate updates[] = {{.binding = 0, .buffer = source}, {.binding = 1, .buffer = result}};
+    AU_TRY_DISCARD(device.update_descriptor_table(table, updates));
 
-    AU_TRY_VAR(device, create_device(init_info));
+    const auto shader = AU_TRY(utils::create_shader_from_glsl(device, SHADER, ShaderStage::Compute));
+    const BindingLayout layouts[] = {layout};
+    const PushConstantRange count_range[] = {{.offset = 0, .size = sizeof(COUNT), .stages = ShaderStage::Compute}};
+    const auto pipeline = AU_TRY(device.create_compute_pipeline({
+        .compute_shader = shader,
+        .binding_layouts = layouts,
+        .push_constant_ranges = count_range,
+    }));
 
-    const u32 num_elements = 1024;
-    const u32 buffer_size = num_elements * sizeof(f32);
+    // Waits until the GPU has finished.
+    AU_TRY_DISCARD(device.execute([&](Commands &commands) {
+      commands.bind_pipeline(pipeline);
+      commands.bind_descriptor_table(0, table);
+      commands.push_constants(COUNT);
+      commands.dispatch((COUNT + 255) / 256);
+    }));
 
-    Vec<f32> initial_data(num_elements);
-    for (u32 i = 0; i < num_elements; ++i)
+    Vec<f32> doubled(COUNT);
+    AU_TRY_DISCARD(device.read_buffer_into(result, writable_bytes_of(doubled)));
+    for (u32 i = 0; i < COUNT; ++i)
     {
-      initial_data[i] = static_cast<f32>(i);
+      if (doubled[i] != values[i] * 2)
+        return fail("{} * 2 is not {}", values[i], doubled[i]);
     }
-
-    BufferDesc input_buffer_desc{
-        .size_bytes = buffer_size,
-        .usage = EBufferUsage::StaticStorage | EBufferUsage::TransferDst,
-        .cpu_visible = true,
-        .debug_name = "input_buffer",
-    };
-
-    BufferDesc output_buffer_desc{
-        .size_bytes = buffer_size,
-        .usage = EBufferUsage::StaticStorage | EBufferUsage::TransferSrc,
-        .cpu_visible = true,
-        .debug_name = "output_buffer",
-    };
-
-    Buffer input_buffer{};
-    Buffer output_buffer{};
-
-    AU_TRY_DISCARD(create_buffers(device, span_from({input_buffer_desc, output_buffer_desc}),
-                                  span_from({&input_buffer, &output_buffer})));
-
-    // Upload initial data to input buffer
-    void *input_mapped = map_buffer(device, input_buffer);
-    memcpy(input_mapped, initial_data.data(), buffer_size);
-    unmap_buffer(device, input_buffer);
-
-    void *early_output_mapped = map_buffer(device, output_buffer);
-    memset(early_output_mapped, 0, buffer_size);
-    f32 test_read = static_cast<f32 *>(early_output_mapped)[0];
-    unmap_buffer(device, output_buffer);
-
-    BindingLayoutEntry layout_entries[] = {
-        {
-            .binding = 0,
-            .count = 1,
-            .visibility = EShaderStage::Compute,
-            .type = EDescriptorType::StorageBuffer,
-            .is_bindless = true,
-        },
-        {
-            .binding = 1,
-            .count = 1,
-            .visibility = EShaderStage::Compute,
-            .type = EDescriptorType::StorageBuffer,
-            .is_bindless = true,
-        },
-    };
-
-    BindingLayout binding_layout{};
-    AU_TRY_DISCARD(create_binding_layouts(device, span_from({Span<const BindingLayoutEntry>(layout_entries)}),
-                                          span_from({&binding_layout})));
-
-    DescriptorTable descriptor_table{};
-    AU_TRY_DISCARD(create_descriptor_tables(device, false, binding_layout, span_from({&descriptor_table})));
-
-    DescriptorUpdate descriptor_updates[] = {
-        {
-            .table = descriptor_table,
-            .binding = 0,
-            .array_element = 0,
-            .buffer = input_buffer,
-        },
-        {
-            .table = descriptor_table,
-            .binding = 1,
-            .array_element = 0,
-            .buffer = output_buffer,
-        },
-    };
-
-    update_descriptor_tables(device, Span<const DescriptorUpdate>(descriptor_updates));
-
-    AU_TRY_VAR(compute_shader, utils::create_shader_from_glsl(device, COMPUTE_SHADER_SRC, EShaderStage::Compute));
-
-    const PushConstantRange push_constant_range{
-        .offset = 0,
-        .size = sizeof(u32),
-        .stages = EShaderStage::Compute,
-    };
-
-    ComputePipelineDesc pipeline_desc{
-        .compute_shader = compute_shader,
-        .binding_layouts = Span<const BindingLayout>(&binding_layout, 1),
-        .push_constant_ranges = Span<const PushConstantRange>(&push_constant_range, 1),
-    };
-
-    AU_TRY_VAR(pipeline, create_compute_pipeline(device, pipeline_desc));
-
-    auto cmd = begin_frame(device);
-
-    cmd_begin_pipeline(cmd, pipeline);
-
-    cmd_bind_frame_bound_descriptor_table(cmd, 0, pipeline, descriptor_table);
-
-    cmd_push_constants(cmd, pipeline, 0, sizeof(u32), &num_elements);
-
-    u32 group_count_x = (num_elements + 255) / 256;
-    cmd_dispatch(cmd, group_count_x, 1, 1);
-
-    cmd_end_pipeline(cmd, pipeline);
-
-    end_frame(device);
-
-    wait_idle(device);
-
-    void *output_mapped = map_buffer(device, output_buffer);
-    void *input_mapped_again = map_buffer(device, input_buffer);
-    if (!output_mapped)
-    {
-      return fail("Failed to map output buffer");
-    }
-    f32 *output_data = static_cast<f32 *>(output_mapped);
-    f32 *input_data = static_cast<f32 *>(input_mapped_again);
-    f32 dummy = input_data[0];
-
-    bool success = true;
-    for (u32 i = 0; i < num_elements; ++i)
-    {
-      if (output_data[i] != initial_data[i] * 2.0f)
-      {
-        logger.error("Data mismatch at index {}: expected {}, got {}", i, initial_data[i] * 2.0f, output_data[i]);
-        success = false;
-      }
-    }
-
-    if (success)
-    {
-      logger.info("Compute shader executed successfully, data was verified!");
-    }
-
-    unmap_buffer(device, output_buffer);
-
-    destroy_pipeline(device, pipeline);
-    destroy_shaders(device, span_from({compute_shader}));
-    destroy_binding_layouts(device, span_from({binding_layout}));
-    destroy_buffers(device, span_from({input_buffer, output_buffer}));
-
-    destroy_device(device);
-
+    auxid::get_thread_logger().info("all {} numbers are right", COUNT);
     return {};
   }
-} // namespace ghi
+} // namespace
 
 int main()
 {
-  au::auxid::MainThreadGuard _thread_guard;
+  const auxid::MainThreadGuard guard;
 
-  if (const auto res = ghi::main(); !res)
+  if (const auto result = run(); result.is_err())
   {
-    au::auxid::get_thread_logger().error("{}", res.error().describe());
-    return -1;
+    auxid::get_thread_logger().error("{}", result.unwrap_err().describe());
+    return 1;
   }
-
   return 0;
 }

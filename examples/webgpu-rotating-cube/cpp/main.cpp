@@ -7,12 +7,10 @@
 // A copy of this license is included in the LICENSE file at the root of this project,
 // and is also available at <https://www.apache.org/licenses/LICENSE-2.0>.
 
-#define GLM_FORCE_DEPTH_ZERO_TO_ONE
+#include <auxid/macros.hpp>
 
 #include <cstddef>
-#include <cstring>
-
-#include <auxid/macros.hpp>
+#include <utility>
 
 #include <emscripten.h>
 #include <webgpu/webgpu.h>
@@ -22,11 +20,13 @@ import iamath;
 import iaghi;
 import iaghi.utils;
 
-namespace ghi
-{
-  using namespace iamath;
+using namespace au;
+using namespace iaghi;
+using namespace iamath;
 
-  constexpr const char *CUBE_SHADER_WGSL = R"wgsl(
+namespace
+{
+  constexpr const char *CUBE_SHADER = R"wgsl(
 struct Uniforms {
   mvp: mat4x4<f32>,
 };
@@ -65,122 +65,84 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
 
   struct Vertex
   {
-    vec3 pos;
+    vec3 position;
     vec3 color;
     vec2 uv;
   };
 
-  struct AppState
+  // The browser calls a function for each picture, so what it needs must be global.
+  struct App
   {
-    Device device{nullptr};
-    Pipeline pipeline{nullptr};
-    BindingLayout binding_layout{nullptr};
-    DescriptorTable descriptor_table{nullptr};
-    Buffer ubo_buffer{nullptr};
-    Buffer vertex_buffer{nullptr};
-    Buffer index_buffer{nullptr};
+    Option<Device> device{};
+    Pipeline pipeline{};
+    DescriptorTable table{};
+    Buffer matrix_buffer{};
+    Buffer vertex_buffer{};
+    Buffer index_buffer{};
     f32 rotation{0.0f};
-    bool ready{false};
   };
 
-  AppState g_app{};
+  App g_app{};
 
-  auto create_canvas_surface(void *instance_handle, void *user_data) -> void *
+  auto create_canvas_surface(void *instance, void *selector) -> void *
   {
-    const auto *selector = static_cast<const char *>(user_data);
-    WGPUEmscriptenSurfaceSourceCanvasHTMLSelector canvas_src = WGPU_EMSCRIPTEN_SURFACE_SOURCE_CANVAS_HTML_SELECTOR_INIT;
-    canvas_src.selector = WGPUStringView{selector, selector ? WGPU_STRLEN : 0u};
+    WGPUEmscriptenSurfaceSourceCanvasHTMLSelector canvas = WGPU_EMSCRIPTEN_SURFACE_SOURCE_CANVAS_HTML_SELECTOR_INIT;
+    canvas.selector = WGPUStringView{static_cast<const char *>(selector), WGPU_STRLEN};
 
-    WGPUSurfaceDescriptor desc = WGPU_SURFACE_DESCRIPTOR_INIT;
-    desc.nextInChain = &canvas_src.chain;
-    return wgpuInstanceCreateSurface(static_cast<WGPUInstance>(instance_handle), &desc);
+    WGPUSurfaceDescriptor surface = WGPU_SURFACE_DESCRIPTOR_INIT;
+    surface.nextInChain = &canvas.chain;
+    return wgpuInstanceCreateSurface(static_cast<WGPUInstance>(instance), &surface);
   }
 
-  auto setup_resources(Device device) -> Result<void>
+  auto set_up(Device device) -> Result<void>
   {
-    g_app.device = device;
-    AU_TRY_DISCARD(utils::initialize(device));
+    // One text has both functions.
+    const auto vertex_shader = AU_TRY(device.create_shader_from_wgsl(CUBE_SHADER, ShaderStage::Vertex, "vs_main"));
+    const auto fragment_shader = AU_TRY(device.create_shader_from_wgsl(CUBE_SHADER, ShaderStage::Fragment, "fs_main"));
 
-    AU_TRY_VAR(const vs, create_shader_from_wgsl(device, CUBE_SHADER_WGSL, EShaderStage::Vertex, "vs_main"));
-    AU_TRY_VAR(const fs, create_shader_from_wgsl(device, CUBE_SHADER_WGSL, EShaderStage::Fragment, "fs_main"));
-
-    const BindingLayoutEntry layout_entries[3] = {
-        {
-            .binding = 0,
-            .count = 1,
-            .visibility = EShaderStage::Vertex,
-            .type = EDescriptorType::UniformBuffer,
-        },
-        {
-            .binding = 1,
-            .count = 1,
-            .visibility = EShaderStage::Fragment,
-            .type = EDescriptorType::SampledImage,
-        },
-        {
-            .binding = 2,
-            .count = 1,
-            .visibility = EShaderStage::Fragment,
-            .type = EDescriptorType::Sampler,
-        },
+    // WebGPU has images and samplers apart.
+    const BindingLayoutEntry entries[] = {
+        {.binding = 0, .stages = ShaderStage::Vertex, .type = BindingType::UniformBuffer},
+        {.binding = 1, .stages = ShaderStage::Fragment, .type = BindingType::SampledImage},
+        {.binding = 2, .stages = ShaderStage::Fragment, .type = BindingType::Sampler},
     };
+    const auto layout = AU_TRY(device.create_binding_layout(entries));
 
-    AU_TRY_DISCARD(create_binding_layouts(device, span_from({Span<const BindingLayoutEntry>(layout_entries)}),
-                                          span_from({&g_app.binding_layout})));
-
-    const VertexInputBinding vertex_binding{
-        .binding = 0,
-        .stride = sizeof(Vertex),
-        .input_rate = EInputRate::Vertex,
+    const BindingLayout layouts[] = {layout};
+    const VertexBinding vertex_bindings[] = {{.binding = 0, .stride = sizeof(Vertex)}};
+    const VertexAttribute vertex_attributes[] = {
+        {.location = 0, .binding = 0, .format = Format::R32G32B32Float, .offset = offsetof(Vertex, position)},
+        {.location = 1, .binding = 0, .format = Format::R32G32B32Float, .offset = offsetof(Vertex, color)},
+        {.location = 2, .binding = 0, .format = Format::R32G32Float, .offset = offsetof(Vertex, uv)},
     };
+    g_app.pipeline = AU_TRY(device.create_graphics_pipeline({
+        .vertex_shader = vertex_shader,
+        .fragment_shader = fragment_shader,
+        .blend_mode = BlendMode::Opaque,
+        .binding_layouts = layouts,
+        .vertex_bindings = vertex_bindings,
+        .vertex_attributes = vertex_attributes,
+    }));
 
-    const VertexInputAttribute vertex_attributes[3] = {
-        {.location = 0, .binding = 0, .format = EFormat::R32G32B32Float, .offset = offsetof(Vertex, pos)},
-        {.location = 1, .binding = 0, .format = EFormat::R32G32B32Float, .offset = offsetof(Vertex, color)},
-        {.location = 2, .binding = 0, .format = EFormat::R32G32Float, .offset = offsetof(Vertex, uv)},
+    // The matrix has a copy for each frame, so that the GPU can still read the last one.
+    g_app.matrix_buffer = AU_TRY(device.create_buffer({
+        .size = sizeof(mat4),
+        .usage = BufferUsage::FrameBoundUniform,
+        .is_cpu_visible = true,
+        .name = "matrix",
+    }));
+    const auto image = AU_TRY(utils::create_checkerboard_image(device));
+    const auto sampler = AU_TRY(device.create_sampler());
+    g_app.table = AU_TRY(device.create_descriptor_table(layout, {.is_frame_bound = true}));
+    const DescriptorUpdate updates[] = {
+        {.binding = 0, .buffer = g_app.matrix_buffer},
+        {.binding = 1, .image = image},
+        {.binding = 2, .sampler = sampler},
     };
-
-    const GraphicsPipelineDesc pipe_desc{
-        .vertex_shader = vs,
-        .fragment_shader = fs,
-        .enable_depth_test = true,
-        .cull_mode = ECullMode::Back,
-        .blend_mode = EBlendMode::Opaque,
-        .binding_layouts = Span<const BindingLayout>(&g_app.binding_layout, 1),
-        .vertex_bindings = Span<const VertexInputBinding>(&vertex_binding, 1),
-        .vertex_attributes = Span<const VertexInputAttribute>(vertex_attributes),
-        .push_constant_ranges = {},
-    };
-    AU_TRY_VAR(const pipeline, create_graphics_pipeline(device, pipe_desc));
-    g_app.pipeline = pipeline;
-
-    destroy_shaders(device, span_from({vs, fs}));
-
-    const BufferDesc ubo_desc{
-        .size_bytes = sizeof(mat4),
-        .usage = EBufferUsage::FrameBoundUniform,
-        .cpu_visible = true,
-        .debug_name = "mvp_ubo",
-    };
-    AU_TRY_DISCARD(create_buffers(device, span_from({ubo_desc}), span_from({&g_app.ubo_buffer})));
-
-    AU_TRY_DISCARD(create_descriptor_tables(device, true, g_app.binding_layout, span_from({&g_app.descriptor_table})));
-
-    const DescriptorUpdate updates[3] = {
-        {.table = g_app.descriptor_table, .binding = 0, .array_element = 0, .buffer = g_app.ubo_buffer},
-        {.table = g_app.descriptor_table,
-         .binding = 1,
-         .array_element = 0,
-         .image = utils::get_default_image(g_app.device)},
-        {.table = g_app.descriptor_table,
-         .binding = 2,
-         .array_element = 0,
-         .sampler = utils::get_default_sampler(g_app.device)},
-    };
-    update_descriptor_tables(device, Span<const DescriptorUpdate>(updates));
+    AU_TRY_DISCARD(device.update_descriptor_table(g_app.table, updates));
 
     // 24 vertices (4 per face) so each face has proper UVs and outward CCW winding.
-    const Vec<Vertex> vertices = {
+    const Vertex vertices[] = {
         // Front (+Z)
         {{-0.5f, -0.5f, 0.5f}, {0.2f, 0.4f, 1.0f}, {0.0f, 1.0f}},
         {{0.5f, -0.5f, 0.5f}, {1.0f, 0.3f, 0.5f}, {1.0f, 1.0f}},
@@ -213,7 +175,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         {{-0.5f, 0.5f, -0.5f}, {1.0f, 0.9f, 0.2f}, {0.0f, 0.0f}},
     };
 
-    const Vec<u16> indices = {
+    const u16 indices[] = {
         0,  1,  2,  2,  3,  0,  // Front
         4,  5,  6,  6,  7,  4,  // Back
         8,  9,  10, 10, 11, 8,  // Top
@@ -221,125 +183,95 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         16, 17, 18, 18, 19, 16, // Right
         20, 21, 22, 22, 23, 20, // Left
     };
+    g_app.vertex_buffer = AU_TRY(device.create_buffer({
+        .size = sizeof(vertices),
+        .usage = BufferUsage::Vertex,
+        .data = bytes_of(vertices),
+        .name = "vertices",
+    }));
+    g_app.index_buffer = AU_TRY(device.create_buffer({
+        .size = sizeof(indices),
+        .usage = BufferUsage::Index,
+        .data = bytes_of(indices),
+        .name = "indices",
+    }));
 
-    AU_TRY_VAR(vb, utils::create_device_local_buffer(device, EBufferUsage::Vertex, sizeof(Vertex) * vertices.size(),
-                                                     vertices.data(), sizeof(Vertex) * vertices.size()));
-    AU_TRY_VAR(ib, utils::create_device_local_buffer(device, EBufferUsage::Index, sizeof(u16) * indices.size(),
-                                                     indices.data(), sizeof(u16) * indices.size()));
-    g_app.vertex_buffer = vb;
-    g_app.index_buffer = ib;
-    g_app.ready = true;
-
-    auxid::get_thread_logger().info("successfully initialized webgpu-rotating-cube");
+    g_app.device = std::move(device);
+    auxid::get_thread_logger().info("the cube is ready");
     return {};
   }
 
-  auto render_frame() -> void
+  auto draw_frame() -> Result<void>
   {
-    if (!g_app.ready || !g_app.device)
-      return;
-
-    u32 width = 800;
-    u32 height = 600;
-    get_swapchain_extent(g_app.device, width, height);
+    Device &device = *g_app.device;
+    auto frame = AU_TRY(device.begin_frame());
+    if (!frame.has_value())
+      return {};
 
     g_app.rotation += 0.015f;
-    const mat4 proj = perspective(Angle::from_degrees(45.0f), static_cast<f32>(width) / static_cast<f32>(height), 0.1f,
-                                  100.0f, DepthRange::ZeroToOne)
-                          .value_or(mat4{});
+    const Size size = device.screen_size();
+    const f32 aspect = static_cast<f32>(size.width) / static_cast<f32>(size.height);
+    const mat4 projection =
+        perspective(Angle::from_degrees(45.0f), aspect, 0.1f, 100.0f, DepthRange::ZeroToOne).value_or(mat4{});
     const mat4 view = look_at(vec3(0.0f, 1.6f, 2.8f), vec3(0.0f, 0.0f, 0.0f), vec3(0.0f, 1.0f, 0.0f)).value_or(mat4{});
     const mat4 model =
         to_mat4(rotation_around(vec3(0.4f, 1.0f, 0.2f), Angle::from_radians(g_app.rotation)).value_or(quat{}));
-    const mat4 mvp = proj * view * model;
+    AU_TRY_DISCARD(device.write_buffer(g_app.matrix_buffer, bytes_of(projection * view * model)));
 
-    if (void *ptr = map_frame_bound_buffer(g_app.device, g_app.ubo_buffer))
-    {
-      std::memcpy(ptr, &mvp, sizeof(mat4));
-      unmap_buffer(g_app.device, g_app.ubo_buffer);
-    }
-
-    const CommandBuffer cmd = begin_frame(g_app.device);
-    if (!cmd)
-      return;
-
-    cmd_begin_pipeline(cmd, g_app.pipeline);
-
-    const ColorAttachment color_att{
-        .texture = nullptr,
-        // The swapchain is sRGB, so clear colours are linear: this is the page background #0f141e.
-        .clear_color = {0.0048f, 0.0070f, 0.0130f, 1.0f},
-        .load_op_clear = true,
-        .store_op_store = true,
-    };
-
-    const DepthAttachment depth_att{
-        .texture = nullptr,
-        .clear_depth = 1.0f,
-        .load_op_clear = true,
-        .store_op_store = true,
-    };
-
-    const RenderingInfo rendering_info{
-        .width = width,
-        .height = height,
-        .color_attachments = Span<const ColorAttachment>(&color_att, 1),
-        .depth_attachment = &depth_att,
-    };
-
-    cmd_begin_rendering(g_app.device, cmd, rendering_info);
-    cmd_bind_frame_bound_descriptor_table(cmd, 0, g_app.pipeline, g_app.descriptor_table);
-    cmd_set_viewport(cmd, 0.0f, 0.0f, static_cast<f32>(width), static_cast<f32>(height));
-    cmd_set_scissor(cmd, 0, 0, static_cast<i32>(width), static_cast<i32>(height));
-    cmd_bind_vertex_buffers(cmd, 0, span_from({g_app.vertex_buffer}), span_from({u64{0}}));
-    cmd_bind_index_buffer(cmd, g_app.index_buffer, 0, false);
-    cmd_draw_indexed(cmd, 36, 1, 0, 0, 0);
-    cmd_end_rendering(cmd);
-    cmd_end_pipeline(cmd, g_app.pipeline);
-
-    end_frame(g_app.device);
+    // The screen is sRGB, so the clear color is linear: this is #0f141e, the background of the page.
+    const ColorAttachment screen[] = {{.clear_color = {0.0048f, 0.0070f, 0.0130f, 1.0f}}};
+    frame->begin_render_pass({.colors = screen, .depth = DepthAttachment{}});
+    frame->bind_pipeline(g_app.pipeline);
+    frame->bind_descriptor_table(0, g_app.table);
+    frame->bind_vertex_buffer(0, g_app.vertex_buffer);
+    frame->bind_index_buffer(g_app.index_buffer, IndexType::U16);
+    frame->draw_indexed(36);
+    frame->end_render_pass();
+    return std::move(*frame).end();
   }
-} // namespace ghi
+
+  auto log_error(const Result<void> &result) -> bool
+  {
+    if (result.is_err())
+      auxid::get_thread_logger().error("{}", result.unwrap_err().describe());
+    return result.is_err();
+  }
+} // namespace
 
 extern "C"
 {
-  EMSCRIPTEN_KEEPALIVE auto iaghi_cube_resize(au::u32 width, au::u32 height) -> void
+  EMSCRIPTEN_KEEPALIVE auto iaghi_cube_resize(u32 width, u32 height) -> void
   {
-    if (ghi::g_app.ready && ghi::g_app.device && width > 0 && height > 0)
-    {
-      (void) ghi::resize_swapchain(ghi::g_app.device, width, height);
-    }
+    if (g_app.device.has_value() && width > 0 && height > 0)
+      log_error(g_app.device->resize(width, height));
   }
 }
 
 int main()
 {
-  au::auxid::initialize_main_thread();
+  auxid::initialize_main_thread();
 
-  const ghi::InitInfo init_info{
-      .app_name = "IAGHI WebGPU Rotating Cube",
-      .validation_enabled = true,
-      .surface_width = 800,
-      .surface_height = 600,
-      .surface_creation_callback = ghi::create_canvas_surface,
-      .surface_creation_callback_user_data = const_cast<char *>("#canvas"),
+  const DeviceOptions options{
+      .app_name = "WebGPU rotating cube",
+      .has_validation = true,
+      .width = 800,
+      .height = 600,
+      .create_surface = create_canvas_surface,
+      .surface_user_data = const_cast<char *>("#canvas"),
   };
-
-  ghi::create_device_async(init_info, [](au::Result<ghi::Device> dev_res) {
-    auto &logger = au::auxid::get_thread_logger();
-    if (!dev_res)
+  Device::create_async(options, [](Result<Device> device) {
+    if (device.is_err())
     {
-      logger.error("Failed to create WebGPU device: {}", dev_res.error().describe());
+      auxid::get_thread_logger().error("{}", device.unwrap_err().describe());
       return;
     }
-
-    if (const auto res = ghi::setup_resources(dev_res.unwrap()); !res)
-    {
-      logger.error("Failed to initialize resources: {}", res.error().describe());
+    if (log_error(set_up(std::move(device.unwrap()))))
       return;
-    }
-
-    emscripten_set_main_loop(ghi::render_frame, 0, 0);
+    const auto draw = [] {
+      if (log_error(draw_frame()))
+        emscripten_cancel_main_loop();
+    };
+    emscripten_set_main_loop(draw, 0, false);
   });
-
   return 0;
 }

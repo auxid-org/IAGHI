@@ -9,6 +9,8 @@
 
 module;
 
+#include <cstring>
+
 #include <cassert>
 #include <span>
 #include <utility>
@@ -25,9 +27,10 @@ import auxid;
 module iaghi.vulkan;
 
 import auxid;
-import iaghi.definitions;
+import iaghi.types;
+import iaghi.backend;
 
-namespace ghi
+namespace iaghi::backend
 {
   using namespace au;
   auto VulkanBuffer::create(VulkanDevice &device, u64 size, VkBufferUsageFlags usage, bool is_dynamic,
@@ -111,34 +114,24 @@ namespace ghi
     m_handle = VK_NULL_HANDLE;
   }
 
-  auto VulkanBuffer::map(u32 frame_index) -> void *
+  auto VulkanBuffer::write(u32 frame_index, u64 offset, Span<const u8> bytes) -> Result<bool>
   {
-    if (m_alloc_info.pMappedData != nullptr)
-      return static_cast<u8 *>(m_alloc_info.pMappedData) + frame_index * m_stride;
-
-    void *mapped_data = nullptr;
-    if (vmaMapMemory(m_device_ref.get_allocator(), m_allocation, &mapped_data) != VK_SUCCESS)
-      return nullptr;
-
-    return static_cast<u8 *>(mapped_data) + frame_index * m_stride;
+    if (!m_alloc_info.pMappedData)
+      return false;
+    const u64 start = (m_is_frame_bound ? frame_index * m_stride : 0) + offset;
+    std::memcpy(static_cast<u8 *>(m_alloc_info.pMappedData) + start, bytes.data(), bytes.size());
+    VK_CALL(vmaFlushAllocation(m_device_ref.get_allocator(), m_allocation, start, bytes.size()), "Writing a buffer");
+    return true;
   }
 
-  auto VulkanBuffer::unmap() -> void
+  auto VulkanBuffer::read(u64 offset, Span<u8> out) -> Result<void>
   {
-    if (m_alloc_info.pMappedData != nullptr)
-      return;
-
-    vmaUnmapMemory(m_device_ref.get_allocator(), m_allocation);
-  }
-
-  auto VulkanBuffer::flush(u64 offset, u64 size) -> void
-  {
-    vmaFlushAllocation(m_device_ref.get_allocator(), m_allocation, offset, size);
-  }
-
-  auto VulkanBuffer::invalidate(u64 offset, u64 size) -> void
-  {
-    vmaInvalidateAllocation(m_device_ref.get_allocator(), m_allocation, offset, size);
+    if (!m_alloc_info.pMappedData)
+      return fail(Status::Unsupported, "the CPU cannot see this buffer");
+    VK_CALL(vmaInvalidateAllocation(m_device_ref.get_allocator(), m_allocation, offset, out.size()),
+            "Reading a buffer");
+    std::memcpy(out.data(), static_cast<const u8 *>(m_alloc_info.pMappedData) + offset, out.size());
+    return {};
   }
 
   auto VulkanBackend::create_buffers(Device device, Span<const BufferDesc> descs, Span<Buffer *const> out_handles)
@@ -149,11 +142,11 @@ namespace ghi
     u32 i{0};
     for (const auto &desc : descs)
     {
-      const auto is_dynamic = (static_cast<u32>(desc.usage) & static_cast<u32>(EBufferUsage::DynamicOffsetUniform)) ||
-                              (static_cast<u32>(desc.usage) & static_cast<u32>(EBufferUsage::DynamicOffsetStorage));
+      const auto is_dynamic = (static_cast<u32>(desc.usage) & static_cast<u32>(BufferUsage::DynamicOffsetUniform)) ||
+                              (static_cast<u32>(desc.usage) & static_cast<u32>(BufferUsage::DynamicOffsetStorage));
 
-      const auto is_frame_bound = (static_cast<u32>(desc.usage) & static_cast<u32>(EBufferUsage::FrameBoundUniform)) ||
-                                  (static_cast<u32>(desc.usage) & static_cast<u32>(EBufferUsage::FrameBoundStorage));
+      const auto is_frame_bound = (static_cast<u32>(desc.usage) & static_cast<u32>(BufferUsage::FrameBoundUniform)) ||
+                                  (static_cast<u32>(desc.usage) & static_cast<u32>(BufferUsage::FrameBoundStorage));
       auto buffer_res =
           VulkanBuffer::create(*dev, desc.size_bytes, map_buffer_usage_enum_to_vk(static_cast<u32>(desc.usage)),
                                is_dynamic, is_frame_bound, desc.cpu_visible, desc.debug_name);
@@ -189,24 +182,15 @@ namespace ghi
     }
   }
 
-  auto VulkanBackend::map_frame_bound_buffer(Device device, Buffer buffer) -> void *
+  auto VulkanBackend::write_buffer(Device device, Buffer buffer, u64 offset, Span<const u8> bytes) -> Result<bool>
   {
-    return reinterpret_cast<VulkanBuffer *>(buffer)->map(
-        reinterpret_cast<VulkanDevice *>(device)->get_swapchain().get_current_frame_index());
+    return reinterpret_cast<VulkanBuffer *>(buffer)->write(
+        reinterpret_cast<VulkanDevice *>(device)->get_swapchain().get_current_frame_index(), offset, bytes);
   }
 
-  auto VulkanBackend::map_buffer(Device device, Buffer buffer) -> void *
+  auto VulkanBackend::read_buffer(Device device, Buffer buffer, u64 offset, Span<u8> out) -> Result<void>
   {
-    return reinterpret_cast<VulkanBuffer *>(buffer)->map(0);
+    AU_UNUSED(device);
+    return reinterpret_cast<VulkanBuffer *>(buffer)->read(offset, out);
   }
-
-  auto VulkanBackend::unmap_buffer(Device device, Buffer buffer) -> void
-  {
-    reinterpret_cast<VulkanBuffer *>(buffer)->unmap();
-  }
-
-  auto VulkanBackend::invalidate_buffer(Device device, Buffer buffer) -> void
-  {
-    reinterpret_cast<VulkanBuffer *>(buffer)->invalidate();
-  }
-} // namespace ghi
+} // namespace iaghi::backend

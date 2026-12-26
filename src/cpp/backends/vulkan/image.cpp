@@ -26,29 +26,30 @@ import auxid;
 module iaghi.vulkan;
 
 import auxid;
-import iaghi.definitions;
+import iaghi.types;
+import iaghi.backend;
 
-namespace ghi
+namespace iaghi::backend
 {
   using namespace au;
   auto VulkanImage::create(VkDevice device, VmaAllocator allocator, VkFormat format, VkExtent3D extent,
                            VkImageUsageFlags usage, VkImageUsageFlags aspect_flags, u32 layer_count,
-                           u32 mip_level_count, ETextureType type) -> Result<VulkanImage>
+                           u32 mip_level_count, ImageType type) -> Result<VulkanImage>
   {
-    if (type == ETextureType::Cube && (layer_count != 6 || extent.width != extent.height))
+    if (type == ImageType::Cube && (layer_count != 6 || extent.width != extent.height))
       return fail("a cube image needs 6 square layers, and this one has {} of {}x{}", layer_count, extent.width,
                   extent.height);
-    if (type == ETextureType::_2D && layer_count != 1)
-      return fail("a 2D image has one layer, and not {}; use ETextureType::_2DArray", layer_count);
-    if (type == ETextureType::_3D && layer_count != 1)
+    if (type == ImageType::Image2D && layer_count != 1)
+      return fail("a 2D image has one layer, and not {}; use ImageType::Array2D", layer_count);
+    if (type == ImageType::Image3D && layer_count != 1)
       return fail("a 3D image has no layers; its depth says how many slices it has");
 
     VkImageViewType view_type = VK_IMAGE_VIEW_TYPE_2D;
-    if (type == ETextureType::Cube)
+    if (type == ImageType::Cube)
       view_type = VK_IMAGE_VIEW_TYPE_CUBE;
-    else if (type == ETextureType::_2DArray)
+    else if (type == ImageType::Array2D)
       view_type = VK_IMAGE_VIEW_TYPE_2D_ARRAY;
-    else if (type == ETextureType::_3D)
+    else if (type == ImageType::Image3D)
       view_type = VK_IMAGE_VIEW_TYPE_3D;
 
     VulkanImage result{};
@@ -61,8 +62,8 @@ namespace ghi
 
     VkImageCreateInfo create_info{
         .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
-        .flags = type == ETextureType::Cube ? static_cast<VkImageCreateFlags>(VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT) : 0,
-        .imageType = type == ETextureType::_3D ? VK_IMAGE_TYPE_3D : VK_IMAGE_TYPE_2D,
+        .flags = type == ImageType::Cube ? static_cast<VkImageCreateFlags>(VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT) : 0,
+        .imageType = type == ImageType::Image3D ? VK_IMAGE_TYPE_3D : VK_IMAGE_TYPE_2D,
         .format = format,
         .extent = extent,
         .mipLevels = mip_level_count,
@@ -120,13 +121,13 @@ namespace ghi
     for (const auto &desc : descs)
     {
       VkImageUsageFlags usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
-      if (static_cast<int>(desc.usage) & static_cast<int>(EImageUsage::Sampled))
+      if (static_cast<int>(desc.usage) & static_cast<int>(ImageUsage::Sampled))
         usage |= VK_IMAGE_USAGE_SAMPLED_BIT;
-      if (static_cast<int>(desc.usage) & static_cast<int>(EImageUsage::Storage))
+      if (static_cast<int>(desc.usage) & static_cast<int>(ImageUsage::Storage))
         usage |= VK_IMAGE_USAGE_STORAGE_BIT;
-      if (static_cast<int>(desc.usage) & static_cast<int>(EImageUsage::ColorTarget))
+      if (static_cast<int>(desc.usage) & static_cast<int>(ImageUsage::ColorTarget))
         usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
-      if (static_cast<int>(desc.usage) & static_cast<int>(EImageUsage::DepthTarget))
+      if (static_cast<int>(desc.usage) & static_cast<int>(ImageUsage::DepthTarget))
         usage |= VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
 
       VkImageAspectFlags aspect = VK_IMAGE_ASPECT_COLOR_BIT;
@@ -207,11 +208,11 @@ namespace ghi
       offsets[i] = totalSize;
       VkDeviceSize currentTextureSize = 0;
 
-      if (ghi::is_compressed_format(impl->get_format_enum()))
+      if (iaghi::is_compressed_format(impl->get_format_enum()))
       {
         u32 mipW = impl->get_extent().width;
         u32 mipH = impl->get_extent().height;
-        u32 blockSize = ghi::get_compressed_format_block_size(impl->get_format_enum());
+        u32 blockSize = iaghi::get_compressed_format_block_size(impl->get_format_enum());
 
         for (u32 m = 0; m < impl->get_mip_level_count(); m++)
         {
@@ -229,7 +230,7 @@ namespace ghi
       else
       {
         currentTextureSize = impl->get_extent().width * impl->get_extent().height * impl->get_extent().depth *
-                             ghi::get_format_byte_size(impl->get_format_enum()) * impl->get_layer_count();
+                             iaghi::get_format_byte_size(impl->get_format_enum()) * impl->get_layer_count();
       }
 
       textureByteSizes[i] = currentTextureSize;
@@ -270,7 +271,7 @@ namespace ghi
         if (!impl || !image_data[i])
           continue;
 
-        if (ghi::is_compressed_format(impl->get_format_enum()))
+        if (iaghi::is_compressed_format(impl->get_format_enum()))
         {
           VkImageSubresourceRange range = {};
           range.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
@@ -287,7 +288,7 @@ namespace ghi
           u32 currentBufferOffset = 0;
           u32 mipW = impl->get_extent().width;
           u32 mipH = impl->get_extent().height;
-          u32 blockSize = ghi::get_compressed_format_block_size(impl->get_format_enum());
+          u32 blockSize = iaghi::get_compressed_format_block_size(impl->get_format_enum());
 
           for (u32 layer = 0; layer < impl->get_layer_count(); layer++)
           {
@@ -485,4 +486,4 @@ namespace ghi
       vkDestroySampler(dev->get_handle(), impl, nullptr);
     }
   }
-} // namespace ghi
+} // namespace iaghi::backend

@@ -24,17 +24,17 @@ plugins:
             INTERNAL_DOCS: NO
             BUILTIN_STL_SUPPORT: YES
             MARKDOWN_SUPPORT: YES
-            EXCLUDE: ../src/modules/iaghi-vulkan.cppm
+            EXCLUDE: ../src/modules/iaghi.vulkan.cppm ../src/modules/iaghi.webgpu.cppm ../src/modules/iaghi.backend.cppm
 
 nav:
   - Home: index.md
   - API Reference:
       - Overview: iaghi/links.md
       - Main Module: iaghi/iaghi_8cppm.md
-      - Definitions: iaghi/iaghi-definitions_8cppm.md
-      - ghi Namespace: iaghi/namespaceghi.md
-      - Utils: iaghi/iaghi-utils_8cppm.md
-      - ghi::utils: iaghi/namespaceghi_1_1utils.md
+      - Types: iaghi/iaghi_8types_8cppm.md
+      - iaghi Namespace: iaghi/namespaceiaghi.md
+      - Utils: iaghi/iaghi_8utils_8cppm.md
+      - iaghi::utils: iaghi/namespaceiaghi_1_1utils.md
       - Namespaces: iaghi/namespaces.md
       - Classes: iaghi/classes.md
       - Namespace Functions: iaghi/namespace_member_functions.md

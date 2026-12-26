@@ -19,16 +19,17 @@ module;
 module iaghi.webgpu;
 
 import auxid;
-import iaghi.definitions;
+import iaghi.types;
+import iaghi.backend;
 
 #include "../../../internal/webgpu_macros.hpp"
 
-namespace ghi
+namespace iaghi::backend
 {
   using namespace au;
 
   auto WebGPUImage::create(WGPUDevice device, WGPUTextureFormat format, WGPUExtent3D extent, WGPUTextureUsage usage,
-                           ETextureType type, u32 layer_count, u32 mip_level_count, const char *debug_name)
+                           ImageType type, u32 layer_count, u32 mip_level_count, const char *debug_name)
       -> Result<WebGPUImage>
   {
     if (format == WGPUTextureFormat_Undefined)
@@ -45,11 +46,11 @@ namespace ghi
     WGPUTextureDescriptor td = WGPU_TEXTURE_DESCRIPTOR_INIT;
     td.label = wgpu_sv(debug_name);
     td.usage = usage;
-    td.dimension = (type == ETextureType::_3D) ? WGPUTextureDimension_3D : WGPUTextureDimension_2D;
+    td.dimension = (type == ImageType::Image3D) ? WGPUTextureDimension_3D : WGPUTextureDimension_2D;
     td.size = WGPUExtent3D{
         std::max(1u, extent.width),
         std::max(1u, extent.height),
-        (type == ETextureType::_3D) ? std::max(1u, extent.depthOrArrayLayers) : result.m_layer_count,
+        (type == ImageType::Image3D) ? std::max(1u, extent.depthOrArrayLayers) : result.m_layer_count,
     };
     td.format = format;
     td.mipLevelCount = result.m_mip_level_count;
@@ -63,16 +64,16 @@ namespace ghi
     vd.format = format;
     switch (type)
     {
-    case ETextureType::_3D:
+    case ImageType::Image3D:
       vd.dimension = WGPUTextureViewDimension_3D;
       break;
-    case ETextureType::Cube:
+    case ImageType::Cube:
       vd.dimension = WGPUTextureViewDimension_Cube;
       break;
-    case ETextureType::_2DArray:
+    case ImageType::Array2D:
       vd.dimension = WGPUTextureViewDimension_2DArray;
       break;
-    case ETextureType::_2D:
+    case ImageType::Image2D:
     default:
       vd.dimension = (result.m_layer_count == 6) ? WGPUTextureViewDimension_Cube : WGPUTextureViewDimension_2D;
       break;
@@ -80,7 +81,7 @@ namespace ghi
     vd.baseMipLevel = 0;
     vd.mipLevelCount = result.m_mip_level_count;
     vd.baseArrayLayer = 0;
-    vd.arrayLayerCount = (type == ETextureType::_3D) ? 1u : result.m_layer_count;
+    vd.arrayLayerCount = (type == ImageType::Image3D) ? 1u : result.m_layer_count;
     vd.aspect = WGPUTextureAspect_All;
 
     result.m_view = wgpuTextureCreateView(result.m_handle, &vd);
@@ -117,7 +118,7 @@ namespace ghi
     u32 i{0};
     for (const auto &desc : descs)
     {
-      if (ghi::is_compressed_format(desc.format) && !dev->has_bc_compression())
+      if (iaghi::is_compressed_format(desc.format) && !dev->has_bc_compression())
       {
         for (u32 j = 0; j < i; ++j)
         {
@@ -143,18 +144,18 @@ namespace ghi
       }
 
       WGPUTextureUsage usage = WGPUTextureUsage_CopyDst | WGPUTextureUsage_CopySrc;
-      if (static_cast<int>(desc.usage) & static_cast<int>(EImageUsage::Sampled))
+      if (static_cast<int>(desc.usage) & static_cast<int>(ImageUsage::Sampled))
         usage |= WGPUTextureUsage_TextureBinding;
-      if (static_cast<int>(desc.usage) & static_cast<int>(EImageUsage::Storage))
+      if (static_cast<int>(desc.usage) & static_cast<int>(ImageUsage::Storage))
         usage |= WGPUTextureUsage_StorageBinding;
-      if (static_cast<int>(desc.usage) & static_cast<int>(EImageUsage::ColorTarget))
+      if (static_cast<int>(desc.usage) & static_cast<int>(ImageUsage::ColorTarget))
         usage |= WGPUTextureUsage_RenderAttachment;
-      if (static_cast<int>(desc.usage) & static_cast<int>(EImageUsage::DepthTarget))
+      if (static_cast<int>(desc.usage) & static_cast<int>(ImageUsage::DepthTarget))
         usage |= WGPUTextureUsage_RenderAttachment;
 
       // Multi-mip uncompressed 2D textures need RenderAttachment for render-pass mipmap generation.
-      if (desc.mip_levels > 1 && !ghi::is_compressed_format(desc.format) && !is_wgpu_depth_format(wgpu_format) &&
-          desc.type != ETextureType::_3D)
+      if (desc.mip_levels > 1 && !iaghi::is_compressed_format(desc.format) && !is_wgpu_depth_format(wgpu_format) &&
+          desc.type != ImageType::Image3D)
       {
         usage |= WGPUTextureUsage_RenderAttachment;
       }
@@ -216,9 +217,9 @@ namespace ghi
 
       const u8 *src = image_data[i];
 
-      if (ghi::is_compressed_format(impl->get_format_enum()))
+      if (iaghi::is_compressed_format(impl->get_format_enum()))
       {
-        const u32 block_size = ghi::get_compressed_format_block_size(impl->get_format_enum());
+        const u32 block_size = iaghi::get_compressed_format_block_size(impl->get_format_enum());
         usize offset = 0;
 
         for (u32 layer = 0; layer < impl->get_layer_count(); ++layer)
@@ -256,10 +257,10 @@ namespace ghi
       }
       else
       {
-        const u32 bpp = ghi::get_format_byte_size(impl->get_format_enum());
+        const u32 bpp = iaghi::get_format_byte_size(impl->get_format_enum());
         const u32 w = impl->get_extent().width;
         const u32 h = impl->get_extent().height;
-        const u32 depth_or_layers = (impl->get_type() == ETextureType::_3D) ? impl->get_extent().depthOrArrayLayers
+        const u32 depth_or_layers = (impl->get_type() == ImageType::Image3D) ? impl->get_extent().depthOrArrayLayers
                                                                             : impl->get_layer_count();
         const u32 bytes_per_row = w * bpp;
         const usize total_bytes = static_cast<usize>(bytes_per_row) * h * depth_or_layers;
@@ -295,7 +296,7 @@ namespace ghi
         auto *impl = reinterpret_cast<WebGPUImage *>(handles[i]);
         if (!impl || !image_data[i])
           continue;
-        if (!ghi::is_compressed_format(impl->get_format_enum()) && impl->get_mip_level_count() > 1)
+        if (!iaghi::is_compressed_format(impl->get_format_enum()) && impl->get_mip_level_count() > 1)
         {
           if (auto res = dev->generate_mipmaps(encoder, *impl); !res)
           {
@@ -367,4 +368,4 @@ namespace ghi
       wgpuSamplerRelease(reinterpret_cast<WGPUSampler>(handles[i]));
     }
   }
-} // namespace ghi
+} // namespace iaghi::backend

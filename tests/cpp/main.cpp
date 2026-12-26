@@ -20,7 +20,7 @@ import iaghi;
 import iaghi.utils;
 
 using namespace au;
-using namespace ghi;
+using namespace iaghi;
 
 namespace
 {
@@ -61,151 +61,99 @@ void main()
     return {};
   }
 
+  template<typename T> auto span_from(std::initializer_list<T> items) -> Span<const T>
+  {
+    return Span<const T>(items.begin(), items.size());
+  }
+
+  template<typename T> auto span_of(const T &item) -> Span<const T>
+  {
+    return Span<const T>(&item, 1);
+  }
+
   // A device without a window, and what every test needs around it.
   class Screen
   {
 public:
     static auto create() -> Result<Screen>
     {
-      Screen screen;
-      screen.m_device = AU_TRY(create_device(InitInfo{
-          .app_name = "IAGHI tests",
-          .validation_enabled = true,
-          .surface_width = SIZE,
-          .surface_height = SIZE,
-      }));
-      AU_TRY_DISCARD(utils::initialize(screen.m_device));
-      return screen;
+      return Screen(
+          AU_TRY(Device::create({.app_name = "IAGHI tests", .has_validation = true, .width = SIZE, .height = SIZE})));
     }
 
-    Screen(const Screen &) = delete;
-    auto operator=(const Screen &) -> Screen & = delete;
-    auto operator=(Screen &&) -> Screen & = delete;
-
-    Screen(Screen &&other) noexcept
-        : m_device(std::exchange(other.m_device, nullptr)), m_undo(std::exchange(other.m_undo, {}))
-    {
-    }
-
-    ~Screen()
-    {
-      if (!m_device)
-        return;
-      wait_idle(m_device);
-      for (usize i = m_undo.size(); i > 0; --i)
-        m_undo[i - 1]();
-      utils::shutdown(m_device);
-      destroy_device(m_device);
-    }
-
-    [[nodiscard]] auto device() const -> Device
+    [[nodiscard]] auto device() -> Device &
     {
       return m_device;
     }
 
-    auto shader(const char *glsl, EShaderStage stage) -> Result<Shader>
+    auto shader(const char *glsl, ShaderStage stage) -> Result<Shader>
     {
-      const Shader made = AU_TRY(utils::create_shader_from_glsl(m_device, glsl, stage));
-      m_undo.push_back([device = m_device, made] { destroy_shaders(device, span_from({made})); });
-      return made;
+      return utils::create_shader_from_glsl(m_device, glsl, stage);
     }
 
-    auto buffer(EBufferUsage usage, u64 size, const void *data = nullptr) -> Result<Buffer>
+    auto buffer(BufferUsage usage, u64 size, Span<const u8> data = {}) -> Result<Buffer>
     {
-      Buffer made{};
-      const BufferDesc desc{.size_bytes = size, .usage = usage, .cpu_visible = true, .debug_name = "test"};
-      AU_TRY_DISCARD(create_buffers(m_device, span_from({desc}), span_from({&made})));
-      m_undo.push_back([device = m_device, made] { destroy_buffers(device, span_from({made})); });
-      if (data)
-      {
-        std::memcpy(map_buffer(m_device, made), data, size);
-        unmap_buffer(m_device, made);
-      }
-      return made;
+      return m_device.create_buffer(
+          {.size = size, .usage = usage, .is_cpu_visible = true, .data = data, .name = "test"});
     }
 
-    auto image(const ImageDesc &desc) -> Result<Image>
+    template<typename T> auto buffer_with(BufferUsage usage, const T &values) -> Result<Buffer>
     {
-      Image made{};
-      AU_TRY_DISCARD(create_images(m_device, span_from({desc}), span_from({&made})));
-      m_undo.push_back([device = m_device, made] { destroy_images(device, span_from({made})); });
-      return made;
+      const auto bytes = bytes_of(values);
+      return buffer(usage, bytes.size(), bytes);
     }
 
-    auto sampler(bool linear = false) -> Result<Sampler>
+    auto sampler(bool is_linear = false) -> Result<Sampler>
     {
-      Sampler made{};
-      const SamplerDesc desc{.linear_filter = linear, .repeat_uv = false, .debug_name = "test"};
-      AU_TRY_DISCARD(create_samplers(m_device, span_from({desc}), span_from({&made})));
-      m_undo.push_back([device = m_device, made] { destroy_samplers(device, span_from({made})); });
-      return made;
-    }
-
-    auto layout(Span<const BindingLayoutEntry> entries) -> Result<BindingLayout>
-    {
-      BindingLayout made{};
-      AU_TRY_DISCARD(create_binding_layouts(m_device, span_from({entries}), span_from({&made})));
-      m_undo.push_back([device = m_device, made] { destroy_binding_layouts(device, span_from({made})); });
-      return made;
+      return m_device.create_sampler({.is_linear = is_linear, .is_repeating = false, .name = "test"});
     }
 
     auto table(BindingLayout layout, bool is_frame_bound = false) -> Result<DescriptorTable>
     {
-      DescriptorTable made{};
-      AU_TRY_DISCARD(create_descriptor_tables(m_device, is_frame_bound, layout, span_from({&made})));
+      return m_device.create_descriptor_table(layout, {.is_frame_bound = is_frame_bound});
+    }
+
+    // The shaders are gone at once, and the pipeline goes on.
+    auto pipeline(const char *vertex, const char *fragment, GraphicsPipelineOptions options) -> Result<Pipeline>
+    {
+      options.vertex_shader = AU_TRY(shader(vertex, ShaderStage::Vertex));
+      options.fragment_shader = AU_TRY(shader(fragment, ShaderStage::Fragment));
+      auto made = m_device.create_graphics_pipeline(options);
+      m_device.destroy_shader(options.vertex_shader);
+      m_device.destroy_shader(options.fragment_shader);
       return made;
     }
 
-    // Culling, blending and the depth test are off unless the test turns them on.
-    auto pipeline(const char *vertex, const char *fragment, GraphicsPipelineDesc desc) -> Result<Pipeline>
+    auto compute(const char *glsl, ComputePipelineOptions options) -> Result<Pipeline>
     {
-      desc.vertex_shader = AU_TRY(shader(vertex, EShaderStage::Vertex));
-      desc.fragment_shader = AU_TRY(shader(fragment, EShaderStage::Fragment));
-      const Pipeline made = AU_TRY(create_graphics_pipeline(m_device, desc));
-      m_undo.push_back([device = m_device, made] { destroy_pipeline(device, made); });
-      return made;
-    }
-
-    auto compute(const char *glsl, ComputePipelineDesc desc) -> Result<Pipeline>
-    {
-      desc.compute_shader = AU_TRY(shader(glsl, EShaderStage::Compute));
-      const Pipeline made = AU_TRY(create_compute_pipeline(m_device, desc));
-      m_undo.push_back([device = m_device, made] { destroy_pipeline(device, made); });
-      return made;
+      options.compute_shader = AU_TRY(shader(glsl, ShaderStage::Compute));
+      return m_device.create_compute_pipeline(options);
     }
 
     // Draws one frame. `before` records what must come before the pass.
-    auto draw(const std::function<void(CommandBuffer)> &record, bool with_depth = false, u32 size = SIZE,
-              const std::function<void(CommandBuffer)> &before = {}) -> Result<void>
+    auto draw(const std::function<void(Commands &)> &record, bool with_depth = false,
+              const std::function<void(Commands &)> &before = {}) -> Result<void>
     {
-      const CommandBuffer cmd = begin_frame(m_device);
-      AU_TRY_DISCARD(expect(cmd != nullptr, "begin_frame gave no command buffer"));
+      auto frame = AU_TRY(m_device.begin_frame());
+      AU_TRY_DISCARD(expect(frame.has_value(), "there is no frame"));
       if (before)
-        before(cmd);
-      const ColorAttachment color{.clear_color = {0, 0, 0, 1}, .load_op_clear = true, .store_op_store = true};
-      const DepthAttachment depth{.clear_depth = 1.0f, .load_op_clear = true, .store_op_store = false};
-      begin_pass(m_device, cmd, size, span_from({color}), with_depth ? &depth : nullptr);
-      record(cmd);
-      cmd_end_rendering(cmd);
-      end_frame(m_device);
-      return {};
+        before(*frame);
+      const ColorAttachment color{};
+      RenderPassOptions pass{.colors = span_of(color)};
+      if (with_depth)
+        pass.depth = DepthAttachment{};
+      frame->begin_render_pass(pass);
+      record(*frame);
+      frame->end_render_pass();
+      return std::move(*frame).end();
     }
 
-    static auto begin_pass(Device device, CommandBuffer cmd, u32 size, Span<const ColorAttachment> colors,
-                           const DepthAttachment *depth = nullptr) -> void
+    auto read() -> Result<void>
     {
-      cmd_begin_rendering(
-          device, cmd,
-          RenderingInfo{.width = size, .height = size, .color_attachments = colors, .depth_attachment = depth});
-      cmd_set_viewport(cmd, 0, 0, static_cast<f32>(size), static_cast<f32>(size));
-      cmd_set_scissor(cmd, 0, 0, static_cast<i32>(size), static_cast<i32>(size));
-    }
-
-    auto read(u32 size = SIZE) -> Result<void>
-    {
-      m_pixels.resize(static_cast<usize>(size) * size * 4);
-      m_width = size;
-      return copy_backbuffer_to_cpu(m_device, Span<u8>(m_pixels.data(), m_pixels.size()));
+      const Size size = m_device.screen_size();
+      m_pixels.resize(static_cast<usize>(size.width) * size.height * 4);
+      m_width = size.width;
+      return m_device.read_screen_into(Span<u8>(m_pixels.data(), m_pixels.size()));
     }
 
     // Position from 0 to 1, from the top left.
@@ -216,18 +164,19 @@ public:
     }
 
 private:
-    Screen() = default;
+    explicit Screen(Device device) : m_device(std::move(device))
+    {
+    }
 
-    Device m_device{};
-    Vec<std::function<void()>> m_undo;
+    Device m_device;
     Vec<u8> m_pixels;
     u32 m_width{SIZE};
   };
 
-  auto plain() -> GraphicsPipelineDesc
+  auto plain() -> GraphicsPipelineOptions
   {
-    return GraphicsPipelineDesc{
-        .enable_depth_test = false, .cull_mode = ECullMode::None, .blend_mode = EBlendMode::Opaque};
+    return GraphicsPipelineOptions{
+        .has_depth_test = false, .cull_mode = CullMode::None, .blend_mode = BlendMode::Opaque};
   }
 
   struct Vertex
@@ -236,10 +185,10 @@ private:
     f32 color[4];
   };
 
-  constexpr VertexInputBinding VERTEX_BINDING{.binding = 0, .stride = sizeof(Vertex), .input_rate = EInputRate::Vertex};
-  constexpr VertexInputAttribute VERTEX_ATTRIBUTES[] = {
-      {.location = 0, .binding = 0, .format = EFormat::R32G32B32Float, .offset = offsetof(Vertex, position)},
-      {.location = 1, .binding = 0, .format = EFormat::R32G32B32A32Float, .offset = offsetof(Vertex, color)},
+  constexpr VertexBinding VERTEX_BINDING{.binding = 0, .stride = sizeof(Vertex), .input_rate = InputRate::Vertex};
+  constexpr VertexAttribute VERTEX_ATTRIBUTES[] = {
+      {.location = 0, .binding = 0, .format = Format::R32G32B32Float, .offset = offsetof(Vertex, position)},
+      {.location = 1, .binding = 0, .format = Format::R32G32B32A32Float, .offset = offsetof(Vertex, color)},
   };
 
   constexpr const char *VERTEX_COLOR = R"(#version 460
@@ -257,10 +206,10 @@ layout(location = 0) in vec4 color;
 layout(location = 0) out vec4 result;
 void main() { result = color; })";
 
-  auto with_vertices(GraphicsPipelineDesc desc) -> GraphicsPipelineDesc
+  auto with_vertices(GraphicsPipelineOptions desc) -> GraphicsPipelineOptions
   {
-    desc.vertex_bindings = Span<const VertexInputBinding>(&VERTEX_BINDING, 1);
-    desc.vertex_attributes = Span<const VertexInputAttribute>(VERTEX_ATTRIBUTES);
+    desc.vertex_bindings = Span<const VertexBinding>(&VERTEX_BINDING, 1);
+    desc.vertex_attributes = Span<const VertexAttribute>(VERTEX_ATTRIBUTES);
     return desc;
   }
 
@@ -275,8 +224,8 @@ void main() { result = color; })";
   {
     return BindingLayoutEntry{.binding = binding,
                               .count = count,
-                              .visibility = EShaderStage::Fragment,
-                              .type = EDescriptorType::CombinedImageSampler,
+                              .stages = ShaderStage::Fragment,
+                              .type = BindingType::CombinedImageSampler,
                               .is_bindless = is_bindless};
   }
 
@@ -284,21 +233,19 @@ void main() { result = color; })";
   auto show_image(Screen &screen, Image image, const char *fragment) -> Result<void>
   {
     const auto entry = image_entry(0);
-    const auto layout = AU_TRY(screen.layout(span_from({entry})));
+    const auto layout = AU_TRY(screen.device().create_binding_layout(span_of(entry)));
     const auto table = AU_TRY(screen.table(layout));
     const auto sampler = AU_TRY(screen.sampler());
-    update_descriptor_tables(
-        screen.device(),
-        span_from({DescriptorUpdate{.table = table, .binding = 0, .image = image, .sampler = sampler}}));
+    AU_TRY_DISCARD(screen.device().update_descriptor_table(
+        table, span_from({DescriptorUpdate{.binding = 0, .image = image, .sampler = sampler}})));
 
     auto desc = plain();
     desc.binding_layouts = Span<const BindingLayout>(&layout, 1);
     const auto pipeline = AU_TRY(screen.pipeline(FULL_SCREEN, fragment, desc));
-    AU_TRY_DISCARD(screen.draw([&](CommandBuffer cmd) {
-      cmd_begin_pipeline(cmd, pipeline);
-      cmd_bind_descriptor_table(cmd, 0, pipeline, table, {});
-      cmd_draw(cmd, 3, 1, 0, 0);
-      cmd_end_pipeline(cmd, pipeline);
+    AU_TRY_DISCARD(screen.draw([&](Commands &commands) {
+      commands.bind_pipeline(pipeline);
+      commands.bind_descriptor_table(0, table);
+      commands.draw(3);
     }));
     return screen.read();
   }
@@ -322,37 +269,41 @@ void main() { result = color; })";
 
   auto test_formats() -> Result<void>
   {
-    AU_TRY_DISCARD(expect(get_format_byte_size(EFormat::R8Unorm) == 1, "R8Unorm"));
-    AU_TRY_DISCARD(expect(get_format_byte_size(EFormat::R8G8B8A8Srgb) == 4, "R8G8B8A8Srgb"));
-    AU_TRY_DISCARD(expect(get_format_byte_size(EFormat::R32G32B32A32Float) == 16, "R32G32B32A32Float"));
-    AU_TRY_DISCARD(expect(get_format_byte_size(EFormat::Bc1RgbUnormBlock) == 0, "a block format has no texel size"));
-    AU_TRY_DISCARD(expect(get_compressed_format_block_size(EFormat::Bc1RgbUnormBlock) == 8, "Bc1"));
-    AU_TRY_DISCARD(expect(get_compressed_format_block_size(EFormat::Bc3UnormBlock) == 16, "Bc3"));
-    AU_TRY_DISCARD(expect(get_compressed_format_block_size(EFormat::R8Unorm) == 0, "R8Unorm has no blocks"));
-    AU_TRY_DISCARD(expect(is_depth_format(EFormat::D32Sfloat), "D32Sfloat"));
-    return expect(!is_depth_format(EFormat::R32Float), "R32Float is no depth format");
+    AU_TRY_DISCARD(expect(get_format_byte_size(Format::R8Unorm) == 1, "R8Unorm"));
+    AU_TRY_DISCARD(expect(get_format_byte_size(Format::R8G8B8A8Srgb) == 4, "R8G8B8A8Srgb"));
+    AU_TRY_DISCARD(expect(get_format_byte_size(Format::R32G32B32A32Float) == 16, "R32G32B32A32Float"));
+    AU_TRY_DISCARD(expect(get_format_byte_size(Format::Bc1RgbUnormBlock) == 0, "a block format has no texel size"));
+    AU_TRY_DISCARD(expect(get_compressed_format_block_size(Format::Bc1RgbUnormBlock) == 8, "Bc1"));
+    AU_TRY_DISCARD(expect(get_compressed_format_block_size(Format::Bc3UnormBlock) == 16, "Bc3"));
+    AU_TRY_DISCARD(expect(get_compressed_format_block_size(Format::R8Unorm) == 0, "R8Unorm has no blocks"));
+    AU_TRY_DISCARD(expect(is_depth_format(Format::D32Sfloat), "D32Sfloat"));
+    return expect(!is_depth_format(Format::R32Float), "R32Float is no depth format");
   }
 
   auto test_device() -> Result<void>
   {
     auto screen = AU_TRY(Screen::create());
-    u32 width = 0;
-    u32 height = 0;
-    get_swapchain_extent(screen.device(), width, height);
-    AU_TRY_DISCARD(expect(width == SIZE && height == SIZE, "the size is not the one that was asked for"));
-    AU_TRY_DISCARD(expect(get_swapchain_format(screen.device()) == EFormat::R8G8B8A8Unorm, "the format"));
-    return expect(get_swapchain_image_count(screen.device()) >= 2, "fewer than two images");
+    AU_TRY_DISCARD(
+        expect(screen.device().screen_size() == Size{SIZE, SIZE}, "the size is not the one that was asked for"));
+    AU_TRY_DISCARD(expect(screen.device().screen_format() == Format::R8G8B8A8Unorm, "the format"));
+    return expect(screen.device().frame_count() >= 2, "fewer than two images");
   }
 
   auto draw_plain(Screen &screen, const char *fragment) -> Result<void>
   {
     const auto pipeline = AU_TRY(screen.pipeline(FULL_SCREEN, fragment, plain()));
-    AU_TRY_DISCARD(screen.draw([&](CommandBuffer cmd) {
-      cmd_begin_pipeline(cmd, pipeline);
-      cmd_draw(cmd, 3, 1, 0, 0);
-      cmd_end_pipeline(cmd, pipeline);
+    AU_TRY_DISCARD(screen.draw([&](Commands &commands) {
+      commands.bind_pipeline(pipeline);
+      commands.draw(3);
     }));
     return screen.read();
+  }
+
+  // The middle of what a fragment shader makes.
+  auto picture_of(Screen &screen, const char *fragment) -> Result<Pixel>
+  {
+    AU_TRY_DISCARD(draw_plain(screen, fragment));
+    return screen.at(0.5f, 0.5f);
   }
 
   constexpr const char *ALL_RED = R"(#version 460
@@ -380,27 +331,30 @@ void main() { result = vec4(0, 1, 0, 1); })";
   auto test_buffers() -> Result<void>
   {
     auto screen = AU_TRY(Screen::create());
+    Device &device = screen.device();
     const u32 values[] = {1, 2, 3, 4};
-    const auto from = AU_TRY(screen.buffer(EBufferUsage::TransferSrc, sizeof(values), values));
-    const auto to = AU_TRY(screen.buffer(EBufferUsage::TransferDst, sizeof(values)));
-    std::memset(map_buffer(screen.device(), to), 0, sizeof(values));
-    unmap_buffer(screen.device(), to);
+    const u32 zeros[4]{};
+    const auto from = AU_TRY(screen.buffer_with(BufferUsage::TransferSrc, values));
+    const auto to = AU_TRY(screen.buffer_with(BufferUsage::TransferDst, zeros));
 
     // The two in the middle move one place to the right.
-    AU_TRY_DISCARD(execute_single_time_commands(screen.device(),
-                                                [&](CommandBuffer cmd) { cmd_copy_buffer(cmd, from, to, 8, 4, 8); }));
+    AU_TRY_DISCARD(device.execute([&](Commands &commands) { commands.copy_buffer(from, to, 8, 4, 8); }));
 
-    invalidate_buffer(screen.device(), to);
     u32 got[4]{};
-    std::memcpy(got, map_buffer(screen.device(), to), sizeof(got));
-    unmap_buffer(screen.device(), to);
-    return expect(got[0] == 0 && got[1] == 0 && got[2] == 2 && got[3] == 3, "the copy is wrong");
+    const auto out = writable_bytes_of(got);
+    AU_TRY_DISCARD(device.read_buffer_into(to, out));
+    AU_TRY_DISCARD(expect(got[0] == 0 && got[1] == 0 && got[2] == 2 && got[3] == 3, "the copy is wrong"));
+
+    // A part of it.
+    AU_TRY_DISCARD(device.write_buffer(to, bytes_of(u32{7}), 4));
+    AU_TRY_DISCARD(device.read_buffer_into(to, out));
+    return expect(got[0] == 0 && got[1] == 7 && got[2] == 2 && got[3] == 3, "the write is wrong");
   }
 
   auto test_clear() -> Result<void>
   {
     auto screen = AU_TRY(Screen::create());
-    AU_TRY_DISCARD(screen.draw([](CommandBuffer) {}));
+    AU_TRY_DISCARD(screen.draw([](Commands &) {}));
     AU_TRY_DISCARD(screen.read());
     AU_TRY_DISCARD(expect_pixel(screen.at(0, 0), BLACK, "first pixel"));
     return expect_pixel(screen.at(0.99f, 0.99f), BLACK, "last pixel");
@@ -414,13 +368,12 @@ void main() { result = vec4(0, 1, 0, 1); })";
         {{1, -1, 0}, {1, 0, 0, 1}},
         {{-1, 1, 0}, {1, 0, 0, 1}},
     };
-    const auto buffer = AU_TRY(screen.buffer(EBufferUsage::Vertex, sizeof(vertices), vertices));
+    const auto buffer = AU_TRY(screen.buffer_with(BufferUsage::Vertex, vertices));
     const auto pipeline = AU_TRY(screen.pipeline(VERTEX_COLOR, SHOW_COLOR, with_vertices(plain())));
-    AU_TRY_DISCARD(screen.draw([&](CommandBuffer cmd) {
-      cmd_begin_pipeline(cmd, pipeline);
-      cmd_bind_vertex_buffers(cmd, 0, span_from({buffer}), span_from({u64{0}}));
-      cmd_draw(cmd, 3, 1, 0, 0);
-      cmd_end_pipeline(cmd, pipeline);
+    AU_TRY_DISCARD(screen.draw([&](Commands &commands) {
+      commands.bind_pipeline(pipeline);
+      commands.bind_vertex_buffer(0, buffer);
+      commands.draw(3);
     }));
     AU_TRY_DISCARD(screen.read());
     AU_TRY_DISCARD(expect_pixel(screen.at(0.1f, 0.1f), RED, "inside, at the top left"));
@@ -436,20 +389,19 @@ void main() { result = vec4(0, 1, 0, 1); })";
       vertices.push_back(v);
     const u16 small[] = {9, 9, 0, 1, 2, 3, 4, 5};
     const u32 large[] = {9, 9, 0, 1, 2, 3, 4, 5};
-    const auto vertex_buffer =
-        AU_TRY(screen.buffer(EBufferUsage::Vertex, sizeof(Vertex) * vertices.size(), vertices.data()));
-    const auto small_buffer = AU_TRY(screen.buffer(EBufferUsage::Index, sizeof(small), small));
-    const auto large_buffer = AU_TRY(screen.buffer(EBufferUsage::Index, sizeof(large), large));
+    const auto vertex_buffer = AU_TRY(screen.buffer_with(BufferUsage::Vertex, vertices));
+    const auto small_buffer = AU_TRY(screen.buffer_with(BufferUsage::Index, small));
+    const auto large_buffer = AU_TRY(screen.buffer_with(BufferUsage::Index, large));
     const auto pipeline = AU_TRY(screen.pipeline(VERTEX_COLOR, SHOW_COLOR, with_vertices(plain())));
 
     for (const bool is_large : {false, true})
     {
-      AU_TRY_DISCARD(screen.draw([&](CommandBuffer cmd) {
-        cmd_begin_pipeline(cmd, pipeline);
-        cmd_bind_vertex_buffers(cmd, 0, span_from({vertex_buffer}), span_from({u64{0}}));
-        cmd_bind_index_buffer(cmd, is_large ? large_buffer : small_buffer, is_large ? 4 : 2, is_large);
-        cmd_draw_indexed(cmd, 6, 1, 1, 4, 0);
-        cmd_end_pipeline(cmd, pipeline);
+      AU_TRY_DISCARD(screen.draw([&](Commands &commands) {
+        commands.bind_pipeline(pipeline);
+        commands.bind_vertex_buffer(0, vertex_buffer);
+        commands.bind_index_buffer(is_large ? large_buffer : small_buffer, is_large ? IndexType::U32 : IndexType::U16,
+                                   is_large ? 4 : 2);
+        commands.draw_indexed(6, 1, 1, 4, 0);
       }));
       AU_TRY_DISCARD(screen.read());
       AU_TRY_DISCARD(expect_pixel(screen.at(0.1f, 0.9f), GREEN, is_large ? "32-bit indices" : "16-bit indices"));
@@ -472,9 +424,9 @@ void main()
 
   auto stripes(Screen &screen) -> Result<Pipeline>
   {
-    const PushConstantRange range{.offset = 0, .size = sizeof(f32), .stages = EShaderStage::Vertex};
+    const PushConstantRange range{.offset = 0, .size = sizeof(f32), .stages = ShaderStage::Vertex};
     auto desc = plain();
-    desc.primitive_type = EPrimitiveType::TriangleStrip;
+    desc.primitive_type = PrimitiveType::TriangleStrip;
     desc.push_constant_ranges = Span<const PushConstantRange>(&range, 1);
     return screen.pipeline(STRIPES, SHOW_COLOR, desc);
   }
@@ -492,11 +444,10 @@ void main()
     auto screen = AU_TRY(Screen::create());
     const auto pipeline = AU_TRY(stripes(screen));
     const f32 width = 0.25f;
-    AU_TRY_DISCARD(screen.draw([&](CommandBuffer cmd) {
-      cmd_begin_pipeline(cmd, pipeline);
-      cmd_push_constants(cmd, pipeline, 0, sizeof(width), &width);
-      cmd_draw(cmd, 4, 2, 0, 1);
-      cmd_end_pipeline(cmd, pipeline);
+    AU_TRY_DISCARD(screen.draw([&](Commands &commands) {
+      commands.bind_pipeline(pipeline);
+      commands.push_constants(width);
+      commands.draw(4, 2, 0, 1);
     }));
     AU_TRY_DISCARD(screen.read());
     return expect_stripes(screen);
@@ -511,23 +462,22 @@ void main()
     const u32 indices[] = {0, 1, 2, 3};
     const u32 plain_draw[] = {4, 2, 0, 1};
     const u32 indexed_draw[] = {4, 2, 0, 0, 1};
-    const auto index_buffer = AU_TRY(screen.buffer(EBufferUsage::Index, sizeof(indices), indices));
-    const auto plain_buffer = AU_TRY(screen.buffer(EBufferUsage::Indirect, sizeof(plain_draw), plain_draw));
-    const auto indexed_buffer = AU_TRY(screen.buffer(EBufferUsage::Indirect, sizeof(indexed_draw), indexed_draw));
+    const auto index_buffer = AU_TRY(screen.buffer_with(BufferUsage::Index, indices));
+    const auto plain_buffer = AU_TRY(screen.buffer_with(BufferUsage::Indirect, plain_draw));
+    const auto indexed_buffer = AU_TRY(screen.buffer_with(BufferUsage::Indirect, indexed_draw));
 
     for (const bool is_indexed : {false, true})
     {
-      AU_TRY_DISCARD(screen.draw([&](CommandBuffer cmd) {
-        cmd_begin_pipeline(cmd, pipeline);
-        cmd_push_constants(cmd, pipeline, 0, sizeof(width), &width);
+      AU_TRY_DISCARD(screen.draw([&](Commands &commands) {
+        commands.bind_pipeline(pipeline);
+        commands.push_constants(width);
         if (is_indexed)
         {
-          cmd_bind_index_buffer(cmd, index_buffer, 0, true);
-          cmd_draw_indexed_indirect(cmd, indexed_buffer, 0, 1, sizeof(indexed_draw));
+          commands.bind_index_buffer(index_buffer, IndexType::U32);
+          commands.draw_indexed_indirect(indexed_buffer, 0, 1, sizeof(indexed_draw));
         }
         else
-          cmd_draw_indirect(cmd, plain_buffer, 0, 1, sizeof(plain_draw));
-        cmd_end_pipeline(cmd, pipeline);
+          commands.draw_indirect(plain_buffer, 0, 1, sizeof(plain_draw));
       }));
       AU_TRY_DISCARD(screen.read());
       AU_TRY_DISCARD(expect_stripes(screen));
@@ -541,23 +491,22 @@ void main()
     auto screen = AU_TRY(Screen::create());
     const auto near_quad = quad(0.2f, 0, 1, 0, 1);
     const auto far_quad = quad(0.8f, 1, 0, 0, 1);
-    const auto near_buffer = AU_TRY(screen.buffer(EBufferUsage::Vertex, sizeof(near_quad), near_quad.data()));
-    const auto far_buffer = AU_TRY(screen.buffer(EBufferUsage::Vertex, sizeof(far_quad), far_quad.data()));
+    const auto near_buffer = AU_TRY(screen.buffer_with(BufferUsage::Vertex, near_quad));
+    const auto far_buffer = AU_TRY(screen.buffer_with(BufferUsage::Vertex, far_quad));
     auto desc = with_vertices(plain());
-    desc.enable_depth_test = true;
+    desc.has_depth_test = true;
     const auto pipeline = AU_TRY(screen.pipeline(VERTEX_COLOR, SHOW_COLOR, desc));
 
     for (const bool near_first : {false, true})
     {
       AU_TRY_DISCARD(screen.draw(
-          [&](CommandBuffer cmd) {
-            cmd_begin_pipeline(cmd, pipeline);
+          [&](Commands &commands) {
+            commands.bind_pipeline(pipeline);
             for (const auto buffer : {near_first ? near_buffer : far_buffer, near_first ? far_buffer : near_buffer})
             {
-              cmd_bind_vertex_buffers(cmd, 0, span_from({buffer}), span_from({u64{0}}));
-              cmd_draw(cmd, 6, 1, 0, 0);
+              commands.bind_vertex_buffer(0, buffer);
+              commands.draw(6);
             }
-            cmd_end_pipeline(cmd, pipeline);
           },
           true));
       AU_TRY_DISCARD(screen.read());
@@ -570,36 +519,34 @@ void main()
   {
     struct Case
     {
-      EBlendMode mode;
+      BlendMode mode;
       Pixel wanted;
     };
 
     // (0.5, 0, 0.25, 0.5) over (0.5, 0.5, 0, 1)
     const Case cases[] = {
-        {EBlendMode::Opaque, {128, 0, 64, 128}},         {EBlendMode::Alpha, {128, 64, 32, 255}},
-        {EBlendMode::Premultiplied, {191, 64, 64, 255}}, {EBlendMode::Additive, {255, 128, 64, 255}},
-        {EBlendMode::Multiply, {64, 0, 0, 128}},         {EBlendMode::Modulate, {64, 0, 0, 128}},
+        {BlendMode::Opaque, {128, 0, 64, 128}},         {BlendMode::Alpha, {128, 64, 32, 255}},
+        {BlendMode::Premultiplied, {191, 64, 64, 255}}, {BlendMode::Additive, {255, 128, 64, 255}},
+        {BlendMode::Multiply, {64, 0, 0, 128}},         {BlendMode::Modulate, {64, 0, 0, 128}},
     };
     auto screen = AU_TRY(Screen::create());
     const auto below = quad(0, 0.5f, 0.5f, 0, 1);
     const auto above = quad(0, 0.5f, 0, 0.25f, 0.5f);
-    const auto below_buffer = AU_TRY(screen.buffer(EBufferUsage::Vertex, sizeof(below), below.data()));
-    const auto above_buffer = AU_TRY(screen.buffer(EBufferUsage::Vertex, sizeof(above), above.data()));
+    const auto below_buffer = AU_TRY(screen.buffer_with(BufferUsage::Vertex, below));
+    const auto above_buffer = AU_TRY(screen.buffer_with(BufferUsage::Vertex, above));
     const auto base = AU_TRY(screen.pipeline(VERTEX_COLOR, SHOW_COLOR, with_vertices(plain())));
     for (const Case &c : cases)
     {
       auto desc = with_vertices(plain());
       desc.blend_mode = c.mode;
       const auto pipeline = AU_TRY(screen.pipeline(VERTEX_COLOR, SHOW_COLOR, desc));
-      AU_TRY_DISCARD(screen.draw([&](CommandBuffer cmd) {
-        cmd_begin_pipeline(cmd, base);
-        cmd_bind_vertex_buffers(cmd, 0, span_from({below_buffer}), span_from({u64{0}}));
-        cmd_draw(cmd, 6, 1, 0, 0);
-        cmd_end_pipeline(cmd, base);
-        cmd_begin_pipeline(cmd, pipeline);
-        cmd_bind_vertex_buffers(cmd, 0, span_from({above_buffer}), span_from({u64{0}}));
-        cmd_draw(cmd, 6, 1, 0, 0);
-        cmd_end_pipeline(cmd, pipeline);
+      AU_TRY_DISCARD(screen.draw([&](Commands &commands) {
+        commands.bind_pipeline(base);
+        commands.bind_vertex_buffer(0, below_buffer);
+        commands.draw(6);
+        commands.bind_pipeline(pipeline);
+        commands.bind_vertex_buffer(0, above_buffer);
+        commands.draw(6);
       }));
       AU_TRY_DISCARD(screen.read());
       AU_TRY_DISCARD(
@@ -611,9 +558,9 @@ void main()
   auto test_texture() -> Result<void>
   {
     auto screen = AU_TRY(Screen::create());
-    const auto image = AU_TRY(screen.image({.width = 2, .height = 2, .format = EFormat::R8G8B8A8Unorm}));
+    const auto image = AU_TRY(screen.device().create_image({.width = 2, .height = 2, .format = Format::R8G8B8A8Unorm}));
     const auto texels = layers_of({RED, GREEN, BLUE, WHITE}, 1);
-    AU_TRY_DISCARD(upload_image_data(screen.device(), span_from({image}), span_from({texels.data()}), false));
+    AU_TRY_DISCARD(screen.device().upload_image(image, bytes_of(texels)));
     AU_TRY_DISCARD(show_image(screen, image, R"(#version 460
 layout(set = 0, binding = 0) uniform sampler2D image;
 layout(location = 0) in vec2 uv;
@@ -630,15 +577,14 @@ void main() { result = texture(image, uv); })"));
   {
     auto screen = AU_TRY(Screen::create());
     const auto texels = layers_of({RED, RED, BLUE, BLUE}, 4);
-    const auto image =
-        AU_TRY(utils::create_image_from_rgba(screen.device(), 4, 4, texels.data(), EFormat::R8G8B8A8Unorm, true));
+    const auto image = AU_TRY(
+        utils::create_image_from_rgba(screen.device(), 4, 4, bytes_of(texels), {.format = Format::R8G8B8A8Unorm}));
     const auto shown = show_image(screen, image, R"(#version 460
 layout(set = 0, binding = 0) uniform sampler2D image;
 layout(location = 0) in vec2 uv;
 layout(location = 0) out vec4 result;
 void main() { result = textureLod(image, uv, uv.x < 0.5 ? 0.0 : 2.0); })");
-    wait_idle(screen.device());
-    destroy_images(screen.device(), span_from({image}));
+    screen.device().destroy_image(image);
     AU_TRY_DISCARD(shown);
     AU_TRY_DISCARD(expect_pixel(screen.at(0.2f, 0.2f), RED, "level 0"));
     return expect_pixel(screen.at(0.8f, 0.2f), {128, 0, 128, 255}, "level 2");
@@ -647,10 +593,10 @@ void main() { result = textureLod(image, uv, uv.x < 0.5 ? 0.0 : 2.0); })");
   auto test_cube_image() -> Result<void>
   {
     auto screen = AU_TRY(Screen::create());
-    const auto image = AU_TRY(screen.image(
-        {.width = 2, .height = 2, .format = EFormat::R8G8B8A8Unorm, .array_layers = 6, .type = ETextureType::Cube}));
+    const auto image =
+        AU_TRY(screen.device().create_image({.width = 2, .height = 2, .layer_count = 6, .type = ImageType::Cube}));
     const auto texels = layers_of({RED, GREEN, BLUE, WHITE, BLACK, RED}, 4);
-    AU_TRY_DISCARD(upload_image_data(screen.device(), span_from({image}), span_from({texels.data()}), false));
+    AU_TRY_DISCARD(screen.device().upload_image(image, bytes_of(texels)));
     AU_TRY_DISCARD(show_image(screen, image, R"(#version 460
 layout(set = 0, binding = 0) uniform samplerCube image;
 layout(location = 0) in vec2 uv;
@@ -664,13 +610,10 @@ void main() { result = texture(image, uv.x < 0.5 ? vec3(-1, 0, 0) : vec3(0, 1, 0
   auto test_array_image() -> Result<void>
   {
     auto screen = AU_TRY(Screen::create());
-    const auto image = AU_TRY(screen.image({.width = 2,
-                                            .height = 2,
-                                            .format = EFormat::R8G8B8A8Unorm,
-                                            .array_layers = 6,
-                                            .type = ETextureType::_2DArray}));
+    const auto image =
+        AU_TRY(screen.device().create_image({.width = 2, .height = 2, .layer_count = 6, .type = ImageType::Array2D}));
     const auto texels = layers_of({RED, GREEN, BLUE, WHITE, BLACK, RED}, 4);
-    AU_TRY_DISCARD(upload_image_data(screen.device(), span_from({image}), span_from({texels.data()}), false));
+    AU_TRY_DISCARD(screen.device().upload_image(image, bytes_of(texels)));
     AU_TRY_DISCARD(show_image(screen, image, R"(#version 460
 layout(set = 0, binding = 0) uniform sampler2DArray image;
 layout(location = 0) in vec2 uv;
@@ -683,10 +626,10 @@ void main() { result = texture(image, vec3(0.5, 0.5, uv.x < 0.5 ? 1 : 3)); })"))
   auto test_volume_image() -> Result<void>
   {
     auto screen = AU_TRY(Screen::create());
-    const auto image = AU_TRY(screen.image(
-        {.width = 2, .height = 2, .depth = 2, .format = EFormat::R8G8B8A8Unorm, .type = ETextureType::_3D}));
+    const auto image = AU_TRY(screen.device().create_image(
+        {.width = 2, .height = 2, .depth = 2, .format = Format::R8G8B8A8Unorm, .type = ImageType::Image3D}));
     const auto texels = layers_of({RED, BLUE}, 4);
-    AU_TRY_DISCARD(upload_image_data(screen.device(), span_from({image}), span_from({texels.data()}), false));
+    AU_TRY_DISCARD(screen.device().upload_image(image, bytes_of(texels)));
     AU_TRY_DISCARD(show_image(screen, image, R"(#version 460
 layout(set = 0, binding = 0) uniform sampler3D image;
 layout(location = 0) in vec2 uv;
@@ -698,10 +641,10 @@ void main() { result = texture(image, vec3(0.5, 0.5, uv.x)); })"));
 
   auto target(Screen &screen) -> Result<Image>
   {
-    return screen.image({.width = SIZE,
-                         .height = SIZE,
-                         .format = EFormat::R8G8B8A8Unorm,
-                         .usage = EImageUsage::ColorTarget | EImageUsage::Sampled});
+    return screen.device().create_image({.width = SIZE,
+                                         .height = SIZE,
+                                         .format = Format::R8G8B8A8Unorm,
+                                         .usage = ImageUsage::ColorTarget | ImageUsage::Sampled});
   }
 
   constexpr const char *SHOW_TWO = R"(#version 460
@@ -718,17 +661,16 @@ void main() { result = uv.x < 0.5 ? texture(left_image, uv) : texture(right_imag
     const auto left = AU_TRY(target(screen));
     const auto right = AU_TRY(target(screen));
     const auto entries = {image_entry(0), image_entry(1)};
-    const auto layout = AU_TRY(screen.layout(span_from(entries)));
+    const auto layout = AU_TRY(screen.device().create_binding_layout(span_from(entries)));
     const auto table = AU_TRY(screen.table(layout));
     const auto sampler = AU_TRY(screen.sampler());
-    update_descriptor_tables(
-        screen.device(),
-        span_from({DescriptorUpdate{.table = table, .binding = 0, .image = left, .sampler = sampler},
-                   DescriptorUpdate{.table = table, .binding = 1, .image = right, .sampler = sampler}}));
+    AU_TRY_DISCARD(screen.device().update_descriptor_table(
+        table, span_from({DescriptorUpdate{.binding = 0, .image = left, .sampler = sampler},
+                          DescriptorUpdate{.binding = 1, .image = right, .sampler = sampler}})));
 
-    const EFormat formats[] = {EFormat::R8G8B8A8Unorm, EFormat::R8G8B8A8Unorm};
+    const Format formats[] = {Format::R8G8B8A8Unorm, Format::R8G8B8A8Unorm};
     auto write_desc = plain();
-    write_desc.color_target_formats = Span<const EFormat>(formats);
+    write_desc.color_formats = Span<const Format>(formats);
     const auto write = AU_TRY(screen.pipeline(FULL_SCREEN, R"(#version 460
 layout(location = 0) out vec4 first;
 layout(location = 1) out vec4 second;
@@ -739,29 +681,25 @@ void main() { first = vec4(1, 0, 0, 1); second = vec4(0, 1, 0, 1); })",
     const auto show = AU_TRY(screen.pipeline(FULL_SCREEN, SHOW_TWO, show_desc));
 
     AU_TRY_DISCARD(screen.draw(
-        [&](CommandBuffer cmd) {
-          cmd_begin_pipeline(cmd, show);
-          cmd_bind_descriptor_table(cmd, 0, show, table, {});
-          cmd_draw(cmd, 3, 1, 0, 0);
-          cmd_end_pipeline(cmd, show);
+        [&](Commands &commands) {
+          commands.bind_pipeline(show);
+          commands.bind_descriptor_table(0, table);
+          commands.draw(3);
         },
-        false, SIZE,
-        [&](CommandBuffer cmd) {
-          const auto move = [&](EResourceState from, EResourceState to) {
-            cmd_pipeline_barrier(cmd, {},
-                                 span_from({ImageBarrier{.image = left, .old_state = from, .new_state = to},
-                                            ImageBarrier{.image = right, .old_state = from, .new_state = to}}));
+        false,
+        [&](Commands &commands) {
+          const auto move = [&](ResourceState from, ResourceState to) {
+            commands.barrier(span_from({ImageBarrier{.image = left, .before = from, .after = to},
+                                        ImageBarrier{.image = right, .before = from, .after = to}}));
           };
-          move(EResourceState::Undefined, EResourceState::ColorTarget);
-          Screen::begin_pass(
-              screen.device(), cmd, SIZE,
-              span_from({ColorAttachment{.texture = left, .load_op_clear = true, .store_op_store = true},
-                         ColorAttachment{.texture = right, .load_op_clear = true, .store_op_store = true}}));
-          cmd_begin_pipeline(cmd, write);
-          cmd_draw(cmd, 3, 1, 0, 0);
-          cmd_end_pipeline(cmd, write);
-          cmd_end_rendering(cmd);
-          move(EResourceState::ColorTarget, EResourceState::GeneralRead);
+          move(ResourceState::Undefined, ResourceState::ColorTarget);
+          const ColorAttachment targets[] = {ColorAttachment{.image = left, .is_cleared = true, .is_stored = true},
+                                             ColorAttachment{.image = right, .is_cleared = true, .is_stored = true}};
+          commands.begin_render_pass({.colors = Span<const ColorAttachment>(targets)});
+          commands.bind_pipeline(write);
+          commands.draw(3);
+          commands.end_render_pass();
+          move(ResourceState::ColorTarget, ResourceState::GeneralRead);
         }));
     AU_TRY_DISCARD(screen.read());
     AU_TRY_DISCARD(expect_pixel(screen.at(0.2f, 0.5f), RED, "first target"));
@@ -773,44 +711,37 @@ void main() { first = vec4(1, 0, 0, 1); second = vec4(0, 1, 0, 1); })",
   {
     auto screen = AU_TRY(Screen::create());
     const auto color = AU_TRY(target(screen));
-    const auto depth = AU_TRY(
-        screen.image({.width = SIZE, .height = SIZE, .format = EFormat::D32Sfloat, .usage = EImageUsage::DepthTarget}));
+    const auto depth = AU_TRY(screen.device().create_image(
+        {.width = SIZE, .height = SIZE, .format = Format::D32Sfloat, .usage = ImageUsage::DepthTarget}));
     const auto near_quad = quad(0.2f, 0, 0, 1, 1);
     const auto far_quad = quad(0.8f, 1, 0, 0, 1);
-    const auto near_buffer = AU_TRY(screen.buffer(EBufferUsage::Vertex, sizeof(near_quad), near_quad.data()));
-    const auto far_buffer = AU_TRY(screen.buffer(EBufferUsage::Vertex, sizeof(far_quad), far_quad.data()));
+    const auto near_buffer = AU_TRY(screen.buffer_with(BufferUsage::Vertex, near_quad));
+    const auto far_buffer = AU_TRY(screen.buffer_with(BufferUsage::Vertex, far_quad));
 
-    const EFormat format = EFormat::R8G8B8A8Unorm;
+    const Format format = Format::R8G8B8A8Unorm;
     auto desc = with_vertices(plain());
-    desc.enable_depth_test = true;
-    desc.color_target_formats = Span<const EFormat>(&format, 1);
-    desc.depth_target_format = EFormat::D32Sfloat;
+    desc.has_depth_test = true;
+    desc.color_formats = Span<const Format>(&format, 1);
+    desc.depth_format = Format::D32Sfloat;
     const auto pipeline = AU_TRY(screen.pipeline(VERTEX_COLOR, SHOW_COLOR, desc));
 
-    AU_TRY_DISCARD(execute_single_time_commands(screen.device(), [&](CommandBuffer cmd) {
-      cmd_pipeline_barrier(cmd, {},
-                           span_from({ImageBarrier{.image = color,
-                                                   .old_state = EResourceState::Undefined,
-                                                   .new_state = EResourceState::ColorTarget},
-                                      ImageBarrier{.image = depth,
-                                                   .old_state = EResourceState::Undefined,
-                                                   .new_state = EResourceState::DepthTarget}}));
-      const DepthAttachment depth_attachment{.texture = depth, .clear_depth = 1.0f, .load_op_clear = true};
-      Screen::begin_pass(screen.device(), cmd, SIZE,
-                         span_from({ColorAttachment{.texture = color, .load_op_clear = true, .store_op_store = true}}),
-                         &depth_attachment);
-      cmd_begin_pipeline(cmd, pipeline);
+    AU_TRY_DISCARD(screen.device().execute([&](Commands &commands) {
+      commands.barrier(span_from(
+          {ImageBarrier{.image = color, .before = ResourceState::Undefined, .after = ResourceState::ColorTarget},
+           ImageBarrier{.image = depth, .before = ResourceState::Undefined, .after = ResourceState::DepthTarget}}));
+      const DepthAttachment depth_attachment{.image = depth, .clear_depth = 1.0f, .is_cleared = true};
+      const ColorAttachment targets[] = {ColorAttachment{.image = color, .is_cleared = true, .is_stored = true}};
+      commands.begin_render_pass({.colors = Span<const ColorAttachment>(targets), .depth = depth_attachment});
+      commands.bind_pipeline(pipeline);
       for (const auto buffer : {near_buffer, far_buffer})
       {
-        cmd_bind_vertex_buffers(cmd, 0, span_from({buffer}), span_from({u64{0}}));
-        cmd_draw(cmd, 6, 1, 0, 0);
+        commands.bind_vertex_buffer(0, buffer);
+        commands.draw(6);
       }
-      cmd_end_pipeline(cmd, pipeline);
-      cmd_end_rendering(cmd);
-      cmd_pipeline_barrier(
-          cmd, {},
-          span_from({ImageBarrier{
-              .image = color, .old_state = EResourceState::ColorTarget, .new_state = EResourceState::GeneralRead}}));
+      commands.end_render_pass();
+      const ImageBarrier to_shader{
+          .image = color, .before = ResourceState::ColorTarget, .after = ResourceState::GeneralRead};
+      commands.barrier(span_of(to_shader));
     }));
     AU_TRY_DISCARD(show_image(screen, color, R"(#version 460
 layout(set = 0, binding = 0) uniform sampler2D image;
@@ -829,13 +760,13 @@ void main() { result = color; })";
   auto test_frame_bound() -> Result<void>
   {
     auto screen = AU_TRY(Screen::create());
-    const auto buffer = AU_TRY(screen.buffer(EBufferUsage::FrameBoundUniform, 16));
+    const auto buffer = AU_TRY(screen.buffer(BufferUsage::FrameBoundUniform, 16));
     const BindingLayoutEntry entry{
-        .binding = 0, .count = 1, .visibility = EShaderStage::Fragment, .type = EDescriptorType::UniformBuffer};
-    const auto layout = AU_TRY(screen.layout(span_from({entry})));
+        .binding = 0, .count = 1, .stages = ShaderStage::Fragment, .type = BindingType::UniformBuffer};
+    const auto layout = AU_TRY(screen.device().create_binding_layout(span_of(entry)));
     const auto table = AU_TRY(screen.table(layout, true));
-    update_descriptor_tables(screen.device(),
-                             span_from({DescriptorUpdate{.table = table, .binding = 0, .buffer = buffer}}));
+    AU_TRY_DISCARD(
+        screen.device().update_descriptor_table(table, span_from({DescriptorUpdate{.binding = 0, .buffer = buffer}})));
     auto desc = plain();
     desc.binding_layouts = Span<const BindingLayout>(&layout, 1);
     const auto pipeline = AU_TRY(screen.pipeline(FULL_SCREEN, SHOW_UNIFORM, desc));
@@ -843,14 +774,14 @@ void main() { result = color; })";
     for (u32 i = 0; i < 7; ++i)
     {
       const f32 color[] = {static_cast<f32>(i) / 8, 0, 1, 1};
-      AU_TRY_DISCARD(screen.draw([&](CommandBuffer cmd) {
-        std::memcpy(map_frame_bound_buffer(screen.device(), buffer), color, sizeof(color));
-        unmap_buffer(screen.device(), buffer);
-        cmd_begin_pipeline(cmd, pipeline);
-        cmd_bind_frame_bound_descriptor_table(cmd, 0, pipeline, table);
-        cmd_draw(cmd, 3, 1, 0, 0);
-        cmd_end_pipeline(cmd, pipeline);
+      Result<void> written;
+      AU_TRY_DISCARD(screen.draw([&](Commands &commands) {
+        written = screen.device().write_buffer(buffer, bytes_of(color));
+        commands.bind_pipeline(pipeline);
+        commands.bind_descriptor_table(0, table);
+        commands.draw(3);
       }));
+      AU_TRY_DISCARD(written);
       AU_TRY_DISCARD(screen.read());
       AU_TRY_DISCARD(expect_pixel(screen.at(0.5f, 0.5f), {static_cast<u8>(i * 255 / 8), 0, 255, 255},
                                   String::format("frame {}", i)));
@@ -865,26 +796,23 @@ void main() { result = color; })";
     Vec<f32> values(128);
     values[0] = values[3] = 1;   // red at 0
     values[65] = values[67] = 1; // green at 256
-    const auto buffer =
-        AU_TRY(screen.buffer(EBufferUsage::DynamicOffsetUniform, values.size() * sizeof(f32), values.data()));
+    const auto buffer = AU_TRY(screen.buffer_with(BufferUsage::DynamicOffsetUniform, values));
     const BindingLayoutEntry entry{
-        .binding = 0, .count = 1, .visibility = EShaderStage::Fragment, .type = EDescriptorType::DynamicUniformBuffer};
-    const auto layout = AU_TRY(screen.layout(span_from({entry})));
+        .binding = 0, .count = 1, .stages = ShaderStage::Fragment, .type = BindingType::DynamicUniformBuffer};
+    const auto layout = AU_TRY(screen.device().create_binding_layout(span_of(entry)));
     const auto table = AU_TRY(screen.table(layout));
-    update_descriptor_tables(
-        screen.device(),
-        span_from({DescriptorUpdate{.table = table, .binding = 0, .buffer = buffer, .buffer_range = 16}}));
+    AU_TRY_DISCARD(screen.device().update_descriptor_table(
+        table, span_from({DescriptorUpdate{.binding = 0, .buffer = buffer, .buffer_range = 16}})));
     auto desc = plain();
     desc.binding_layouts = Span<const BindingLayout>(&layout, 1);
     const auto pipeline = AU_TRY(screen.pipeline(FULL_SCREEN, SHOW_UNIFORM, desc));
-    AU_TRY_DISCARD(screen.draw([&](CommandBuffer cmd) {
-      cmd_begin_pipeline(cmd, pipeline);
-      cmd_bind_descriptor_table(cmd, 0, pipeline, table, span_from({0u}));
-      cmd_draw(cmd, 3, 1, 0, 0);
-      cmd_bind_descriptor_table(cmd, 0, pipeline, table, span_from({256u}));
-      cmd_set_scissor(cmd, SIZE / 2, 0, SIZE / 2, SIZE);
-      cmd_draw(cmd, 3, 1, 0, 0);
-      cmd_end_pipeline(cmd, pipeline);
+    AU_TRY_DISCARD(screen.draw([&](Commands &commands) {
+      commands.bind_pipeline(pipeline);
+      commands.bind_descriptor_table(0, table, span_from({0u}));
+      commands.draw(3);
+      commands.bind_descriptor_table(0, table, span_from({256u}));
+      commands.set_scissor(SIZE / 2, 0, SIZE / 2, SIZE);
+      commands.draw(3);
     }));
     AU_TRY_DISCARD(screen.read());
     AU_TRY_DISCARD(expect_pixel(screen.at(0.2f, 0.5f), RED, "offset 0"));
@@ -896,16 +824,16 @@ void main() { result = color; })";
   {
     auto screen = AU_TRY(Screen::create());
     const auto entry = image_entry(0, 64, true);
-    const auto layout = AU_TRY(screen.layout(span_from({entry})));
+    const auto layout = AU_TRY(screen.device().create_binding_layout(span_of(entry)));
     const auto table = AU_TRY(screen.table(layout));
     const auto sampler = AU_TRY(screen.sampler());
     const auto put = [&](u32 index, const Pixel &color) -> Result<void> {
-      const auto image = AU_TRY(screen.image({.width = 1, .height = 1, .format = EFormat::R8G8B8A8Unorm}));
-      AU_TRY_DISCARD(upload_image_data(screen.device(), span_from({image}), span_from({color.data()}), false));
-      update_descriptor_tables(
-          screen.device(),
-          span_from({DescriptorUpdate{
-              .table = table, .binding = 0, .array_element = index, .image = image, .sampler = sampler}}));
+      const auto image =
+          AU_TRY(screen.device().create_image({.width = 1, .height = 1, .format = Format::R8G8B8A8Unorm}));
+      AU_TRY_DISCARD(screen.device().upload_image(image, bytes_of(color)));
+      AU_TRY_DISCARD(screen.device().update_descriptor_table(
+          table,
+          span_from({DescriptorUpdate{.binding = 0, .array_element = index, .image = image, .sampler = sampler}})));
       return {};
     };
     AU_TRY_DISCARD(put(5, RED));
@@ -920,12 +848,11 @@ layout(location = 0) out vec4 result;
 void main() { result = texture(images[nonuniformEXT(uv.x < 0.5 ? 5 : 40)], uv); })",
                                                  desc));
     Result<void> added;
-    AU_TRY_DISCARD(screen.draw([&](CommandBuffer cmd) {
-      cmd_begin_pipeline(cmd, pipeline);
-      cmd_bind_descriptor_table(cmd, 0, pipeline, table, {});
+    AU_TRY_DISCARD(screen.draw([&](Commands &commands) {
+      commands.bind_pipeline(pipeline);
+      commands.bind_descriptor_table(0, table);
       added = put(40, GREEN);
-      cmd_draw(cmd, 3, 1, 0, 0);
-      cmd_end_pipeline(cmd, pipeline);
+      commands.draw(3);
     }));
     AU_TRY_DISCARD(added);
     AU_TRY_DISCARD(screen.read());
@@ -940,16 +867,16 @@ void main() { result = texture(images[nonuniformEXT(uv.x < 0.5 ? 5 : 40)], uv); 
     Vec<u32> values(COUNT);
     for (u32 i = 0; i < COUNT; ++i)
       values[i] = i;
-    const auto buffer = AU_TRY(screen.buffer(EBufferUsage::StaticStorage, COUNT * sizeof(u32), values.data()));
+    const auto buffer = AU_TRY(screen.buffer_with(BufferUsage::StaticStorage, values));
     const BindingLayoutEntry entry{
-        .binding = 0, .count = 1, .visibility = EShaderStage::Compute, .type = EDescriptorType::StorageBuffer};
-    const auto layout = AU_TRY(screen.layout(span_from({entry})));
+        .binding = 0, .count = 1, .stages = ShaderStage::Compute, .type = BindingType::StorageBuffer};
+    const auto layout = AU_TRY(screen.device().create_binding_layout(span_of(entry)));
     const auto table = AU_TRY(screen.table(layout));
-    update_descriptor_tables(screen.device(),
-                             span_from({DescriptorUpdate{.table = table, .binding = 0, .buffer = buffer}}));
-    const PushConstantRange range{.offset = 0, .size = 8, .stages = EShaderStage::Compute};
-    const auto pipeline =
-        AU_TRY(screen.compute(R"(#version 460
+    AU_TRY_DISCARD(
+        screen.device().update_descriptor_table(table, span_from({DescriptorUpdate{.binding = 0, .buffer = buffer}})));
+    const PushConstantRange range{.offset = 0, .size = 8, .stages = ShaderStage::Compute};
+    const auto pipeline = AU_TRY(
+        screen.compute(R"(#version 460
 layout(local_size_x = 64) in;
 layout(set = 0, binding = 0) buffer Values { uint values[]; };
 layout(push_constant) uniform Push { uint count; uint factor; };
@@ -958,26 +885,20 @@ void main()
   if (gl_GlobalInvocationID.x < count)
     values[gl_GlobalInvocationID.x] = values[gl_GlobalInvocationID.x] * factor + 1;
 })",
-                              ComputePipelineDesc{.binding_layouts = Span<const BindingLayout>(&layout, 1),
-                                                  .push_constant_ranges = Span<const PushConstantRange>(&range, 1)}));
+                       ComputePipelineOptions{.binding_layouts = Span<const BindingLayout>(&layout, 1),
+                                              .push_constant_ranges = Span<const PushConstantRange>(&range, 1)}));
     const u32 push[] = {COUNT, 3};
-    AU_TRY_DISCARD(execute_single_time_commands(screen.device(), [&](CommandBuffer cmd) {
-      cmd_begin_pipeline(cmd, pipeline);
-      cmd_bind_descriptor_table(cmd, 0, pipeline, table, {});
-      cmd_push_constants(cmd, pipeline, 0, sizeof(push), push);
-      cmd_dispatch(cmd, (COUNT + 63) / 64, 1, 1);
+    AU_TRY_DISCARD(screen.device().execute([&](Commands &commands) {
+      commands.bind_pipeline(pipeline);
+      commands.bind_descriptor_table(0, table);
+      commands.push_constants(bytes_of(push));
+      commands.dispatch((COUNT + 63) / 64, 1, 1);
       // The second run must see what the first one wrote.
-      cmd_pipeline_barrier(
-          cmd,
-          span_from({BufferBarrier{
-              .buffer = buffer, .old_state = EResourceState::GeneralWrite, .new_state = EResourceState::GeneralWrite}}),
-          {});
-      cmd_dispatch(cmd, (COUNT + 63) / 64, 1, 1);
-      cmd_end_pipeline(cmd, pipeline);
+      commands.barrier(span_from({BufferBarrier{
+          .buffer = buffer, .before = ResourceState::GeneralWrite, .after = ResourceState::GeneralWrite}}));
+      commands.dispatch((COUNT + 63) / 64, 1, 1);
     }));
-    invalidate_buffer(screen.device(), buffer);
-    std::memcpy(values.data(), map_buffer(screen.device(), buffer), COUNT * sizeof(u32));
-    unmap_buffer(screen.device(), buffer);
+    AU_TRY_DISCARD(screen.device().read_buffer_into(buffer, writable_bytes_of(values)));
     for (u32 i = 0; i < COUNT; ++i)
     {
       if (values[i] != i * 9 + 4)
@@ -992,70 +913,257 @@ void main()
     const auto pipeline = AU_TRY(screen.pipeline(FULL_SCREEN, ALL_GREEN, plain()));
     for (const u32 size : {128u, 16u, SIZE})
     {
-      AU_TRY_DISCARD(resize_swapchain(screen.device(), size, size));
-      u32 width = 0;
-      u32 height = 0;
-      get_swapchain_extent(screen.device(), width, height);
-      AU_TRY_DISCARD(expect(width == size && height == size, "the new size is not there"));
-      AU_TRY_DISCARD(screen.draw(
-          [&](CommandBuffer cmd) {
-            cmd_begin_pipeline(cmd, pipeline);
-            cmd_draw(cmd, 3, 1, 0, 0);
-            cmd_end_pipeline(cmd, pipeline);
-          },
-          false, size));
-      AU_TRY_DISCARD(screen.read(size));
+      AU_TRY_DISCARD(screen.device().resize(size, size));
+      AU_TRY_DISCARD(expect(screen.device().screen_size() == Size{size, size}, "the new size is not there"));
+      AU_TRY_DISCARD(screen.draw([&](Commands &commands) {
+        commands.bind_pipeline(pipeline);
+        commands.draw(3);
+      }));
+      AU_TRY_DISCARD(screen.read());
       AU_TRY_DISCARD(expect_pixel(screen.at(0.99f, 0.99f), GREEN, String::format("the last pixel at size {}", size)));
     }
     return {};
   }
 
+  // Each of these must fail with the right status, and leave the device usable.
   auto test_errors() -> Result<void>
   {
     auto screen = AU_TRY(Screen::create());
-    u8 too_small[16]{};
-    AU_TRY_DISCARD(screen.draw([](CommandBuffer) {}));
+    Device &device = screen.device();
+    const auto expect_error = [](const auto &result, Status status, StringView what) -> Result<void> {
+      if (result.is_ok())
+        return fail("{}: there was no error", what);
+      if (result.unwrap_err().status() != status)
+        return fail("{}: the error is {}", what, result.unwrap_err().describe());
+      return {};
+    };
+
+    AU_TRY_DISCARD(expect_error(Device::create({.width = 0}), Status::InvalidArgument, "a screen without a width"));
+    Vec<u8> picture(static_cast<usize>(SIZE) * SIZE * 4);
+    AU_TRY_DISCARD(expect_error(device.read_screen_into(Span<u8>(picture.data(), picture.size())), Status::InvalidState,
+                                "a picture before the first frame"));
+    AU_TRY_DISCARD(screen.draw([](Commands &) {}));
+    AU_TRY_DISCARD(expect(device.read_screen_into(Span<u8>(picture.data(), 16)).is_err(), "a picture in 16 bytes"));
+
+    AU_TRY_DISCARD(expect_error(utils::create_shader_from_glsl(device, "nonsense", ShaderStage::Vertex),
+                                Status::ParseError, "nonsense as a shader"));
+    AU_TRY_DISCARD(expect(device.create_shader_from_wgsl("", ShaderStage::Vertex).is_err(), "Vulkan took WGSL"));
     AU_TRY_DISCARD(
-        expect(copy_backbuffer_to_cpu(screen.device(), Span<u8>(too_small)).is_err(), "a picture went into 16 bytes"));
-    AU_TRY_DISCARD(expect(utils::create_shader_from_glsl(screen.device(), "nonsense", EShaderStage::Vertex).is_err(),
-                          "nonsense was compiled"));
+        expect_error(utils::load_image(device, "/no/such/file.png"), Status::IoError, "a file that is not there"));
+
+    AU_TRY_DISCARD(expect_error(device.create_image({.layer_count = 5, .type = ImageType::Cube}),
+                                Status::InvalidArgument, "a cube with five sides"));
     AU_TRY_DISCARD(
-        expect(create_shader_from_wgsl(screen.device(), "", EShaderStage::Vertex).is_err(), "Vulkan took WGSL"));
-    AU_TRY_DISCARD(expect(utils::create_image_from_file(screen.device(), "/no/such/file.png").is_err(),
-                          "a file that is not there was loaded"));
-    AU_TRY_DISCARD(expect(utils::initialize(screen.device()).is_err(), "the utils were initialized twice"));
-    AU_TRY_DISCARD(
-        expect(screen.image({.format = EFormat::R8G8B8A8Unorm, .array_layers = 5, .type = ETextureType::Cube}).is_err(),
-               "a cube with five sides"));
-    AU_TRY_DISCARD(expect(screen.image({.format = EFormat::R8G8B8A8Unorm, .array_layers = 2}).is_err(),
-                          "a 2D image with two layers"));
-    // Nothing happens to handles that are empty.
-    destroy_buffers(screen.device(), span_from({Buffer{}}));
-    destroy_images(screen.device(), span_from({Image{}}));
-    destroy_pipeline(screen.device(), Pipeline{});
-    return {};
+        expect_error(device.create_image({.layer_count = 2}), Status::InvalidArgument, "a 2D image with two layers"));
+    AU_TRY_DISCARD(expect_error(device.create_image({.width = 4, .height = 4, .mip_level_count = 4}),
+                                Status::InvalidArgument, "more mip levels than there are"));
+    const auto image = AU_TRY(device.create_image({.width = 2, .height = 2}));
+    AU_TRY_DISCARD(expect_error(device.upload_image(image, Span<const u8>(picture.data(), 15)), Status::InvalidArgument,
+                                "an upload that is too short"));
+
+    AU_TRY_DISCARD(expect_error(device.create_buffer({}), Status::InvalidArgument, "a buffer without a size"));
+    const auto buffer = AU_TRY(screen.buffer(BufferUsage::Vertex, 16));
+    AU_TRY_DISCARD(expect_error(device.write_buffer(buffer, bytes_of(u32{1}), 13), Status::InvalidArgument,
+                                "a write over the end"));
+    AU_TRY_DISCARD(expect_error(device.write_buffer(buffer, bytes_of(u32{1}), ~u64{0}), Status::InvalidArgument,
+                                "a write far away"));
+    const auto frame_bound = AU_TRY(screen.buffer(BufferUsage::FrameBoundUniform, 16));
+    AU_TRY_DISCARD(expect_error(device.write_buffer(frame_bound, bytes_of(u32{1})), Status::InvalidState,
+                                "a frame-bound write without a frame"));
+
+    const BindingLayoutEntry entry{};
+    const auto layout = AU_TRY(device.create_binding_layout(span_of(entry)));
+    const auto table = AU_TRY(screen.table(layout));
+    const auto update = [&](DescriptorUpdate change) { return device.update_descriptor_table(table, span_of(change)); };
+    AU_TRY_DISCARD(expect_error(update({.binding = 1, .buffer = buffer}), Status::InvalidArgument, "no such binding"));
+    AU_TRY_DISCARD(expect_error(update({.array_element = 1, .buffer = buffer}), Status::InvalidArgument, "no element"));
+    AU_TRY_DISCARD(expect_error(update({.image = image}), Status::InvalidArgument, "an image for a buffer"));
+    AU_TRY_DISCARD(expect_error(update({.buffer = frame_bound}), Status::InvalidArgument, "a frame-bound buffer"));
+    AU_TRY_DISCARD(expect_error(device.create_graphics_pipeline({}), Status::InvalidArgument, "no shaders"));
+
+    // One frame at a time, and no resize in it.
+    {
+      auto frame = AU_TRY(device.begin_frame());
+      AU_TRY_DISCARD(expect_error(device.begin_frame(), Status::InvalidState, "two frames"));
+      AU_TRY_DISCARD(expect_error(device.resize(8, 8), Status::InvalidState, "a resize in a frame"));
+      AU_TRY_DISCARD(expect(frame.has_value(), "there is no frame"));
+      AU_TRY_DISCARD(std::move(*frame).end());
+    }
+    const Pixel pixel = AU_TRY(picture_of(screen, ALL_RED));
+    return expect_pixel(pixel, RED, "after all the errors");
+  }
+
+  // The first mistake comes out at the end, and the next frame is fine.
+  auto test_recording_errors() -> Result<void>
+  {
+    auto screen = AU_TRY(Screen::create());
+    Device &device = screen.device();
+    const auto pipeline = AU_TRY(screen.pipeline(FULL_SCREEN, ALL_GREEN, plain()));
+    const auto vertex_buffer = AU_TRY(screen.buffer(BufferUsage::Vertex, 16));
+    const auto old_buffer = AU_TRY(screen.buffer(BufferUsage::Vertex, 16));
+    device.destroy_buffer(old_buffer);
+
+    struct Case
+    {
+      const char *name;
+      Status status;
+      std::function<void(Commands &)> record;
+    };
+
+    const Case cases[] = {
+        {"no pipeline", Status::InvalidState, [](Commands &commands) { commands.draw(3); }},
+        {"an old pipeline", Status::InvalidArgument, [](Commands &commands) { commands.bind_pipeline({}); }},
+        {"an old buffer", Status::NotFound,
+         [&](Commands &commands) {
+           commands.bind_pipeline(pipeline);
+           commands.bind_vertex_buffer(0, old_buffer);
+           // Ignored, although it is right.
+           commands.draw(3);
+         }},
+        {"the wrong usage", Status::InvalidArgument,
+         [&](Commands &commands) {
+           commands.bind_pipeline(pipeline);
+           commands.bind_index_buffer(vertex_buffer, IndexType::U16);
+         }},
+        {"no index buffer", Status::InvalidState,
+         [&](Commands &commands) {
+           commands.bind_pipeline(pipeline);
+           commands.draw_indexed(3);
+         }},
+        {"push constants", Status::InvalidArgument,
+         [&](Commands &commands) {
+           commands.bind_pipeline(pipeline);
+           commands.push_constants(1.0f);
+         }},
+        {"no such set", Status::InvalidArgument,
+         [&](Commands &commands) {
+           const BindingLayoutEntry entry{};
+           const auto layout = device.create_binding_layout(span_of(entry));
+           const auto table = device.create_descriptor_table(layout.unwrap());
+           commands.bind_pipeline(pipeline);
+           commands.bind_descriptor_table(0, table.unwrap());
+         }},
+        {"a pass in a pass", Status::InvalidState, [](Commands &commands) { commands.begin_render_pass({}); }},
+        {"a dispatch in a pass", Status::InvalidState, [](Commands &commands) { commands.dispatch(1); }},
+        {"a copy in a pass", Status::InvalidState,
+         [&](Commands &commands) { commands.copy_buffer(vertex_buffer, vertex_buffer, 4); }},
+    };
+    for (const Case &c : cases)
+    {
+      const auto drawn = screen.draw(c.record);
+      if (drawn.is_ok())
+        return fail("{}: there was no error", c.name);
+      if (drawn.unwrap_err().status() != c.status)
+        return fail("{}: the error is {}", c.name, drawn.unwrap_err().describe());
+    }
+
+    const auto nothing = device.execute([](Commands &commands) { commands.end_render_pass(); });
+    AU_TRY_DISCARD(expect(nothing.is_err(), "a pass ended that never began"));
+    // Without end(), a frame ends itself.
+    {
+      auto frame = AU_TRY(device.begin_frame());
+      AU_TRY_DISCARD(expect(frame.has_value(), "there is no frame"));
+    }
+    const Pixel pixel = AU_TRY(picture_of(screen, ALL_RED));
+    return expect_pixel(pixel, RED, "after all the errors");
+  }
+
+  // Things are destroyed while the GPU uses them, and their ids stay old when their places are used again.
+  auto test_lifetimes() -> Result<void>
+  {
+    auto screen = AU_TRY(Screen::create());
+    Device &device = screen.device();
+    const auto green = quad(0, 0, 1, 0, 1);
+    const auto pipeline = AU_TRY(screen.pipeline(VERTEX_COLOR, SHOW_COLOR, with_vertices(plain())));
+
+    Vec<Buffer> old;
+    for (u32 i = 0; i < 20; ++i)
+    {
+      const auto buffer = AU_TRY(screen.buffer_with(BufferUsage::Vertex, green));
+      AU_TRY_DISCARD(screen.draw([&](Commands &commands) {
+        commands.bind_pipeline(pipeline);
+        commands.bind_vertex_buffer(0, buffer);
+        commands.draw(6);
+        device.destroy_buffer(buffer);
+      }));
+      for (const Buffer earlier : old)
+        AU_TRY_DISCARD(expect(earlier != buffer, "an id was used twice"));
+      old.push_back(buffer);
+    }
+    AU_TRY_DISCARD(screen.read());
+    AU_TRY_DISCARD(expect_pixel(screen.at(0.5f, 0.5f), GREEN, "destroyed in the frame that draws it"));
+    for (const Buffer buffer : old)
+    {
+      AU_TRY_DISCARD(expect(!device.destroy_buffer(buffer), "a buffer was destroyed twice"));
+      AU_TRY_DISCARD(expect(device.write_buffer(buffer, bytes_of(u32{1})).is_err(), "an old buffer was written"));
+    }
+    AU_TRY_DISCARD(expect(!device.destroy_image({}), "no image was destroyed"));
+
+    // A table still says what is missing, and works again after an update. Its layout can go before it.
+    const BindingLayoutEntry entry{};
+    const auto layout = AU_TRY(device.create_binding_layout(span_of(entry)));
+    const auto table = AU_TRY(screen.table(layout));
+    auto options = plain();
+    options.binding_layouts = span_of(layout);
+    const auto show = AU_TRY(screen.pipeline(FULL_SCREEN, SHOW_UNIFORM, options));
+    device.destroy_binding_layout(layout);
+    const auto show_table = [&] {
+      return screen.draw([&](Commands &commands) {
+        commands.bind_pipeline(show);
+        commands.bind_descriptor_table(0, table);
+        commands.draw(3);
+      });
+    };
+    const auto put = [&](const Pixel &color) -> Result<Buffer> {
+      const f32 values[] = {color[0] / 255.0f, color[1] / 255.0f, color[2] / 255.0f, 1};
+      const auto buffer = AU_TRY(screen.buffer_with(BufferUsage::StaticUniform, values));
+      const DescriptorUpdate update{.buffer = buffer};
+      AU_TRY_DISCARD(device.update_descriptor_table(table, span_of(update)));
+      return buffer;
+    };
+    AU_TRY_DISCARD(expect(show_table().is_err(), "an empty table was used"));
+    const auto first = AU_TRY(put(RED));
+    AU_TRY_DISCARD(show_table());
+    device.destroy_buffer(first);
+    AU_TRY_DISCARD(expect(show_table().is_err(), "a table with a destroyed buffer was used"));
+    device.wait_idle();
+    AU_TRY_DISCARD(put(BLUE));
+    AU_TRY_DISCARD(show_table());
+    AU_TRY_DISCARD(screen.read());
+    AU_TRY_DISCARD(expect_pixel(screen.at(0.5f, 0.5f), BLUE, "the new buffer"));
+
+    // A frame keeps the device that it came from.
+    const auto begin_and_leave = []() -> Result<Option<Frame>> {
+      auto other = AU_TRY(Device::create({.width = 8, .height = 8}));
+      return other.begin_frame();
+    };
+    auto last = AU_TRY(begin_and_leave());
+    AU_TRY_DISCARD(expect(last.has_value(), "there is no frame"));
+    return std::move(*last).end();
   }
 
   auto test_utils() -> Result<void>
   {
     auto screen = AU_TRY(Screen::create());
-    // Larger than the first staging buffer, so it has to grow.
-    Vec<u32> values(50'000);
-    for (u32 i = 0; i < values.size(); ++i)
-      values[i] = i;
-    const u64 size = values.size() * sizeof(u32);
-    const auto local = AU_TRY(
-        utils::create_device_local_buffer(screen.device(), EBufferUsage::TransferSrc, size, values.data(), size));
-    const auto back = AU_TRY(screen.buffer(EBufferUsage::TransferDst, size));
-    AU_TRY_DISCARD(execute_single_time_commands(screen.device(),
-                                                [&](CommandBuffer cmd) { cmd_copy_buffer(cmd, local, back, size); }));
-    destroy_buffers(screen.device(), span_from({local}));
-    invalidate_buffer(screen.device(), back);
-    const bool is_same = std::memcmp(map_buffer(screen.device(), back), values.data(), size) == 0;
-    unmap_buffer(screen.device(), back);
-    AU_TRY_DISCARD(expect(is_same, "the data did not arrive"));
+    Device &device = screen.device();
+    // The second is larger than the first staging buffer, so that it has to grow.
+    for (const u32 count : {10u, 50'000u})
+    {
+      Vec<u32> values(count);
+      for (u32 i = 0; i < count; ++i)
+        values[i] = i;
+      const u64 size = values.size() * sizeof(u32);
+      const auto local =
+          AU_TRY(device.create_buffer({.size = size, .usage = BufferUsage::TransferSrc, .data = bytes_of(values)}));
+      const auto back = AU_TRY(screen.buffer(BufferUsage::TransferDst, size));
+      AU_TRY_DISCARD(device.execute([&](Commands &commands) { commands.copy_buffer(local, back, size); }));
+      Vec<u32> got(count);
+      AU_TRY_DISCARD(device.read_buffer_into(back, writable_bytes_of(got)));
+      AU_TRY_DISCARD(expect(got == values, "the data did not arrive"));
+    }
 
-    AU_TRY_DISCARD(show_image(screen, utils::get_default_image(screen.device()), R"(#version 460
+    const auto checkerboard = AU_TRY(utils::create_checkerboard_image(device));
+    AU_TRY_DISCARD(show_image(screen, checkerboard, R"(#version 460
 layout(set = 0, binding = 0) uniform sampler2D image;
 layout(location = 0) in vec2 uv;
 layout(location = 0) out vec4 result;
@@ -1095,6 +1203,8 @@ void main() { result = texture(image, uv); })"));
       {"compute", test_compute},
       {"resize", test_resize},
       {"errors", test_errors},
+      {"recording-errors", test_recording_errors},
+      {"lifetimes", test_lifetimes},
       {"utils", test_utils},
   };
 } // namespace

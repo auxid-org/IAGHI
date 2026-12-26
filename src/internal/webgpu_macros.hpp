@@ -9,7 +9,7 @@
 
 #pragma once
 
-namespace ghi
+namespace iaghi::backend
 {
   [[nodiscard]] inline auto wgpu_sv(const char *s) noexcept -> WGPUStringView
   {
@@ -29,4 +29,4 @@ namespace ghi
       return au::StringView{sv.data, au::compiler::strlen(sv.data)};
     return au::StringView{sv.data, sv.length};
   }
-} // namespace ghi
+} // namespace iaghi::backend

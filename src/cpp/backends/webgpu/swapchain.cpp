@@ -19,9 +19,10 @@ module;
 module iaghi.webgpu;
 
 import auxid;
-import iaghi.definitions;
+import iaghi.types;
+import iaghi.backend;
 
-namespace ghi
+namespace iaghi::backend
 {
   using namespace au;
 
@@ -135,12 +136,12 @@ namespace ghi
     {
       AU_TRY_VAR(color_img, WebGPUImage::create(device.m_device, m_format, {m_width, m_height, 1},
                                                 WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_CopySrc,
-                                                ETextureType::_2D, 1, 1, "iaghi_offscreen_color"));
+                                                ImageType::Image2D, 1, 1, "iaghi_offscreen_color"));
       m_offscreen_color_image = std::move(color_img);
     }
 
     AU_TRY_VAR(depth_img, WebGPUImage::create(device.m_device, m_depth_format, {m_width, m_height, 1},
-                                              WGPUTextureUsage_RenderAttachment, ETextureType::_2D, 1, 1,
+                                              WGPUTextureUsage_RenderAttachment, ImageType::Image2D, 1, 1,
                                               "iaghi_swapchain_depth"));
     m_depth_image = std::move(depth_img);
 
@@ -219,4 +220,4 @@ namespace ghi
       return m_current_surface_texture.texture;
     return m_offscreen_color_image.get_handle();
   }
-} // namespace ghi
+} // namespace iaghi::backend

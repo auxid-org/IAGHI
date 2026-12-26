@@ -7,24 +7,25 @@
 // A copy of this license is included in the LICENSE file at the root of this project,
 // and is also available at <https://www.apache.org/licenses/LICENSE-2.0>.
 
-#include <cstring>
+#include "../../common/window.hpp"
 
 #include <auxid/macros.hpp>
-#include <cstddef>
 
-#include <SDL3/SDL.h>
-#include <SDL3/SDL_vulkan.h>
+#include <cstddef>
+#include <utility>
 
 import auxid;
 import iamath;
 import iaghi;
 import iaghi.utils;
 
-namespace ghi
-{
-  using namespace iamath;
+using namespace au;
+using namespace iaghi;
+using namespace iamath;
 
-  const auto OFFSCREEN_VERTEX_SHADER_SRC = R"(
+namespace
+{
+  constexpr const char *CUBE_VERTEX_SHADER = R"(
 #version 460
 layout(location = 0) in vec3 inPosition;
 layout(location = 1) in vec3 inColor;
@@ -46,7 +47,7 @@ void main()
 }
 )";
 
-  const auto OFFSCREEN_FRAGMENT_SHADER_SRC = R"(
+  constexpr const char *CUBE_FRAGMENT_SHADER = R"(
 #version 460
 layout(location = 0) in vec3 vColor;
 layout(location = 0) out vec4 outColor;
@@ -57,7 +58,7 @@ void main()
 }
 )";
 
-  const auto POSTPROCESS_VERTEX_SHADER_SRC = R"(
+  constexpr const char *EFFECT_VERTEX_SHADER = R"(
 #version 460
 layout(location = 0) out vec2 vUV;
 
@@ -69,7 +70,7 @@ void main()
 }
 )";
 
-  const auto POSTPROCESS_FRAGMENT_SHADER_SRC = R"(
+  constexpr const char *EFFECT_FRAGMENT_SHADER = R"(
 #version 460
 layout(location = 0) in vec2 vUV;
 layout(location = 0) out vec4 outColor;
@@ -80,7 +81,7 @@ void main()
 {
     vec2 tex_offset = 1.0 / textureSize(texSampler, 0); // gets size of single texel
     vec3 result = vec3(0.0);
-    
+
     // Simple 5x5 box blur
     float blur_size = 3.0; // Increase for wider blur
     for(int x = -2; x <= 2; ++x)
@@ -92,7 +93,7 @@ void main()
         }
     }
     result /= 25.0;
-    
+
     // Chromatic aberration
     float r = texture(texSampler, vUV + vec2(0.01, 0.0)).r;
     float b = texture(texSampler, vUV - vec2(0.01, 0.0)).b;
@@ -108,169 +109,134 @@ void main()
 
   struct Vertex
   {
-    vec3 pos;
+    vec3 position;
     vec3 color;
   };
 
-  auto main() -> Result<void>
+  auto camera_matrix(Size size) -> mat4
   {
-    auto &logger = auxid::get_thread_logger();
+    const f32 aspect = static_cast<f32>(size.width) / static_cast<f32>(size.height);
+    mat4 projection =
+        perspective(Angle::from_degrees(45.0f), aspect, 0.1f, 100.0f, DepthRange::ZeroToOne).value_or(mat4{});
+    projection.y.y *= -1; // In Vulkan, y goes down.
+    return projection *
+           look_at(vec3(0.0f, 2.0f, 2.5f), vec3(0.0f, 0.0f, 0.0f), vec3(0.0f, 1.0f, 0.0f)).value_or(mat4{});
+  }
 
-    InitInfo init_info{
-        .app_name = "IAGHI Render to Texture",
-        .validation_enabled = true,
-        .surface_width = 800,
-        .surface_height = 600,
-        .surface_creation_callback = [](void *instance_handle, void *user_data) -> void * {
-          VkSurfaceKHR surface;
-          const auto window = static_cast<SDL_Window *>(user_data);
-          SDL_Vulkan_CreateSurface(window, static_cast<VkInstance>(instance_handle), nullptr, &surface);
-          return surface;
-        },
-        .surface_creation_callback_user_data = nullptr,
-    };
+  auto model_matrix(f32 rotation) -> mat4
+  {
+    return to_mat4(rotation_around(vec3(0.5f, 1.0f, 0.0f), Angle::from_radians(rotation)).value_or(quat{}));
+  }
 
-    SDL_Window *window{};
+  // What the cube is drawn on before the effect. It is as large as the window.
+  struct Targets
+  {
+    Image color{};
+    Image depth{};
+    Size size{};
+  };
 
-    if (!SDL_Init(SDL_INIT_VIDEO))
-      return fail("failed to initialize SDL '{}'", SDL_GetError());
+  constexpr Format COLOR_FORMAT = Format::R8G8B8A8Unorm;
+  constexpr Format DEPTH_FORMAT = Format::D32Sfloat;
 
-    window = SDL_CreateWindow(init_info.app_name, init_info.surface_width, init_info.surface_height,
-                              SDL_WINDOW_RESIZABLE | SDL_WINDOW_VULKAN);
+  auto create_targets(Device &device, Size size) -> Result<Targets>
+  {
+    const auto color = AU_TRY(device.create_image({
+        .width = size.width,
+        .height = size.height,
+        .format = COLOR_FORMAT,
+        .usage = ImageUsage::ColorTarget | ImageUsage::Sampled,
+        .name = "color",
+    }));
+    const auto depth = AU_TRY(device.create_image({
+        .width = size.width,
+        .height = size.height,
+        .format = DEPTH_FORMAT,
+        .usage = ImageUsage::DepthTarget,
+        .name = "depth",
+    }));
+    return Targets{color, depth, size};
+  }
 
-    if (!window)
-      return fail("failed to create SDL window '{}'", SDL_GetError());
+  auto run() -> Result<void>
+  {
+    Window window("Render to texture");
+    if (window.handle() == nullptr)
+      return fail("no window: {}", SDL_GetError());
 
-    init_info.surface_creation_callback_user_data = window;
-    AU_TRY_VAR(const device, create_device(init_info));
+    auto device = AU_TRY(Device::create({
+        .app_name = "Render to texture",
+        .has_validation = true,
+        .width = Window::WIDTH,
+        .height = Window::HEIGHT,
+        .create_surface = Window::create_surface,
+        .surface_user_data = window.handle(),
+    }));
 
-    AU_TRY_DISCARD(utils::initialize(device));
-
-    // --- Offscreen Pipeline Setup ---
-    AU_TRY_VAR(const offscreen_vs,
-               utils::create_shader_from_glsl(device, OFFSCREEN_VERTEX_SHADER_SRC, EShaderStage::Vertex));
-    AU_TRY_VAR(const offscreen_fs,
-               utils::create_shader_from_glsl(device, OFFSCREEN_FRAGMENT_SHADER_SRC, EShaderStage::Fragment));
-
-    VertexInputBinding vertex_input_binding{
-        .binding = 0,
-        .stride = sizeof(Vertex),
-        .input_rate = EInputRate::Vertex,
-    };
-
-    VertexInputAttribute vertex_input_attributes[2] = {
-        {.location = 0, .binding = 0, .format = EFormat::R32G32B32Float, .offset = offsetof(Vertex, pos)},
-        {.location = 1, .binding = 0, .format = EFormat::R32G32B32Float, .offset = offsetof(Vertex, color)},
-    };
-
-    BindingLayout global_data_binding_layout;
-    AU_TRY_DISCARD(create_binding_layouts(device,
-                                          span_from({span_from({BindingLayoutEntry{
-                                              .binding = 0,
-                                              .count = 1,
-                                              .visibility = EShaderStage::Vertex,
-                                              .type = EDescriptorType::UniformBuffer,
-                                          }})}),
-                                          span_from({&global_data_binding_layout})));
-
-    const PushConstantRange push_constant_range{
-        .offset = 0,
+    // The camera is in a buffer with a copy for each frame, so that the GPU can still read the last one.
+    const BindingLayoutEntry camera_entries[] = {
+        {.binding = 0, .stages = ShaderStage::Vertex, .type = BindingType::UniformBuffer}};
+    const auto camera_layout = AU_TRY(device.create_binding_layout(camera_entries));
+    const auto camera_table = AU_TRY(device.create_descriptor_table(camera_layout, {.is_frame_bound = true}));
+    const auto camera_buffer = AU_TRY(device.create_buffer({
         .size = sizeof(mat4),
-        .stages = static_cast<EShaderStage>(static_cast<u32>(EShaderStage::Vertex) |
-                                            static_cast<u32>(EShaderStage::Fragment)),
+        .usage = BufferUsage::FrameBoundUniform,
+        .is_cpu_visible = true,
+        .name = "camera",
+    }));
+    const DescriptorUpdate camera_updates[] = {{.binding = 0, .buffer = camera_buffer}};
+    AU_TRY_DISCARD(device.update_descriptor_table(camera_table, camera_updates));
+
+    const BindingLayout camera_layouts[] = {camera_layout};
+    const PushConstantRange model_range[] = {{.offset = 0, .size = sizeof(mat4), .stages = ShaderStage::Vertex}};
+    const VertexBinding vertex_bindings[] = {{.binding = 0, .stride = sizeof(Vertex)}};
+    const VertexAttribute vertex_attributes[] = {
+        {.location = 0, .binding = 0, .format = Format::R32G32B32Float, .offset = offsetof(Vertex, position)},
+        {.location = 1, .binding = 0, .format = Format::R32G32B32Float, .offset = offsetof(Vertex, color)},
     };
 
-    const EFormat offscreen_format = EFormat::R8G8B8A8Unorm;
+    const auto cube_vertex_shader =
+        AU_TRY(utils::create_shader_from_glsl(device, CUBE_VERTEX_SHADER, ShaderStage::Vertex));
+    const auto cube_fragment_shader =
+        AU_TRY(utils::create_shader_from_glsl(device, CUBE_FRAGMENT_SHADER, ShaderStage::Fragment));
+    const Format color_formats[] = {COLOR_FORMAT};
+    const auto cube_pipeline = AU_TRY(device.create_graphics_pipeline({
+        .vertex_shader = cube_vertex_shader,
+        .fragment_shader = cube_fragment_shader,
+        .color_formats = color_formats,
+        .depth_format = DEPTH_FORMAT,
+        .binding_layouts = camera_layouts,
+        .vertex_bindings = vertex_bindings,
+        .vertex_attributes = vertex_attributes,
+        .push_constant_ranges = model_range,
+    }));
 
-    GraphicsPipelineDesc offscreen_pipeline_desc{
-        .vertex_shader = offscreen_vs,
-        .fragment_shader = offscreen_fs,
+    // The effect reads the picture of the cube, and draws one triangle that covers the window.
+    const BindingLayoutEntry effect_entries[] = {
+        {.binding = 0, .stages = ShaderStage::Fragment, .type = BindingType::CombinedImageSampler}};
+    const auto effect_layout = AU_TRY(device.create_binding_layout(effect_entries));
+    const auto effect_table = AU_TRY(device.create_descriptor_table(effect_layout));
+    const auto sampler = AU_TRY(device.create_sampler({.is_repeating = false}));
+    const auto effect_vertex_shader =
+        AU_TRY(utils::create_shader_from_glsl(device, EFFECT_VERTEX_SHADER, ShaderStage::Vertex));
+    const auto effect_fragment_shader =
+        AU_TRY(utils::create_shader_from_glsl(device, EFFECT_FRAGMENT_SHADER, ShaderStage::Fragment));
+    const BindingLayout effect_layouts[] = {effect_layout};
+    const auto effect_pipeline = AU_TRY(device.create_graphics_pipeline({
+        .vertex_shader = effect_vertex_shader,
+        .fragment_shader = effect_fragment_shader,
+        .has_depth_test = false,
+        .cull_mode = CullMode::None,
+        .binding_layouts = effect_layouts,
+    }));
 
-        .depth_target_format = EFormat::D32Sfloat,
-        .color_target_formats = Span<const EFormat>(&offscreen_format, 1),
-
-        .enable_depth_test = true,
-        .cull_mode = ECullMode::Back,
-
-        .binding_layouts = Span<const BindingLayout>(&global_data_binding_layout, 1),
-        .vertex_bindings = Span<const VertexInputBinding>(&vertex_input_binding, 1),
-        .vertex_attributes = Span<const VertexInputAttribute>(vertex_input_attributes),
-        .push_constant_ranges = Span<const PushConstantRange>(&push_constant_range, 1),
-    };
-    AU_TRY_VAR(const offscreen_pipeline, create_graphics_pipeline(device, offscreen_pipeline_desc));
-
-    // --- Post-process Pipeline Setup ---
-    AU_TRY_VAR(const postprocess_vs,
-               utils::create_shader_from_glsl(device, POSTPROCESS_VERTEX_SHADER_SRC, EShaderStage::Vertex));
-    AU_TRY_VAR(const postprocess_fs,
-               utils::create_shader_from_glsl(device, POSTPROCESS_FRAGMENT_SHADER_SRC, EShaderStage::Fragment));
-
-    BindingLayout postprocess_binding_layout;
-    AU_TRY_DISCARD(create_binding_layouts(device,
-                                          span_from({span_from({BindingLayoutEntry{
-                                              .binding = 0,
-                                              .count = 1,
-                                              .visibility = EShaderStage::Fragment,
-                                              .type = EDescriptorType::CombinedImageSampler,
-                                          }})}),
-                                          span_from({&postprocess_binding_layout})));
-
-    EFormat swapchain_format = get_swapchain_format(device);
-
-    GraphicsPipelineDesc postprocess_pipeline_desc{
-        .vertex_shader = postprocess_vs,
-        .fragment_shader = postprocess_fs,
-
-        .depth_target_format = EFormat::Undefined,
-        .color_target_formats = Span<const EFormat>(&swapchain_format, 1),
-
-        .enable_depth_test = false,
-        .cull_mode = ECullMode::None,
-
-        .binding_layouts = Span<const BindingLayout>(&postprocess_binding_layout, 1),
-        .vertex_bindings = {},
-        .vertex_attributes = {},
-        .push_constant_ranges = {},
-    };
-    AU_TRY_VAR(const postprocess_pipeline, create_graphics_pipeline(device, postprocess_pipeline_desc));
-
-    // --- Resources ---
-    Buffer ubo_global_data_buffer;
-    AU_TRY_DISCARD(create_buffers(device,
-                                  span_from({BufferDesc{
-                                      .size_bytes = sizeof(mat4),
-                                      .usage = EBufferUsage::FrameBoundUniform,
-                                      .cpu_visible = true,
-                                  }}),
-                                  span_from({&ubo_global_data_buffer})));
-
-    DescriptorTable global_data_descriptor_table;
-    AU_TRY_DISCARD(
-        create_descriptor_tables(device, true, global_data_binding_layout, span_from({&global_data_descriptor_table})));
-
-    DescriptorUpdate descriptor_updates[1] = {
-        {
-            .table = global_data_descriptor_table,
-            .binding = 0,
-            .array_element = 0,
-            .buffer = ubo_global_data_buffer,
-        },
-    };
-    update_descriptor_tables(device, Span<const DescriptorUpdate>(descriptor_updates));
-
-    DescriptorTable postprocess_descriptor_table;
-    AU_TRY_DISCARD(create_descriptor_tables(device, false, postprocess_binding_layout,
-                                            span_from({&postprocess_descriptor_table})));
-
-    destroy_shaders(device, span_from({offscreen_vs, offscreen_fs, postprocess_vs, postprocess_fs}));
-
-    au::Vec<Vertex> vertices = {
+    const Vertex vertices[] = {
         {{-0.5f, -0.5f, -0.5f}, {0.0f, 0.0f, 0.0f}}, {{0.5f, -0.5f, -0.5f}, {1.0f, 0.0f, 0.0f}},
         {{0.5f, 0.5f, -0.5f}, {1.0f, 1.0f, 0.0f}},   {{-0.5f, 0.5f, -0.5f}, {0.0f, 1.0f, 0.0f}},
         {{-0.5f, -0.5f, 0.5f}, {0.0f, 0.0f, 1.0f}},  {{0.5f, -0.5f, 0.5f}, {1.0f, 0.0f, 1.0f}},
         {{0.5f, 0.5f, 0.5f}, {1.0f, 1.0f, 1.0f}},    {{-0.5f, 0.5f, 0.5f}, {0.0f, 1.0f, 1.0f}},
     };
-    au::Vec<u16> indices = {
+    const u16 indices[] = {
         0, 2, 1, 2, 0, 3, // front
         1, 6, 5, 6, 1, 2, // right
         5, 7, 4, 7, 5, 6, // back
@@ -278,224 +244,86 @@ void main()
         3, 6, 2, 6, 3, 7, // top
         4, 1, 5, 1, 4, 0, // bottom
     };
+    const auto vertex_buffer = AU_TRY(device.create_buffer({
+        .size = sizeof(vertices),
+        .usage = BufferUsage::Vertex,
+        .data = bytes_of(vertices),
+        .name = "vertices",
+    }));
+    const auto index_buffer = AU_TRY(device.create_buffer({
+        .size = sizeof(indices),
+        .usage = BufferUsage::Index,
+        .data = bytes_of(indices),
+        .name = "indices",
+    }));
 
-    AU_TRY_VAR(vertex_buffer,
-               utils::create_device_local_buffer(device, EBufferUsage::Vertex, sizeof(Vertex) * vertices.size(),
-                                                 vertices.data(), sizeof(Vertex) * vertices.size()));
-    AU_TRY_VAR(index_buffer,
-               utils::create_device_local_buffer(device, EBufferUsage::Index, sizeof(u16) * indices.size(),
-                                                 indices.data(), sizeof(u16) * indices.size()));
-
-    // --- Offscreen Textures ---
-    Image offscreen_color = nullptr;
-    Image offscreen_depth = nullptr;
-    u32 current_width = 0, current_height = 0;
-
-    auto update_offscreen_resources = [&](u32 width, u32 height) -> Result<void> {
-      if (width == current_width && height == current_height)
-        return {};
-
-      if (offscreen_color)
-        destroy_images(device, span_from({offscreen_color}));
-      if (offscreen_depth)
-        destroy_images(device, span_from({offscreen_depth}));
-
-      ImageDesc color_desc{.width = width,
-                           .height = height,
-                           .format = EFormat::R8G8B8A8Unorm,
-                           .usage = EImageUsage::ColorTarget | EImageUsage::Sampled,
-                           .debug_name = "offscreen_color"};
-      ImageDesc depth_desc{.width = width,
-                           .height = height,
-                           .format = EFormat::D32Sfloat,
-                           .usage = EImageUsage::DepthTarget | EImageUsage::Sampled,
-                           .debug_name = "offscreen_depth"};
-
-      Image *handles[2] = {&offscreen_color, &offscreen_depth};
-      ImageDesc descs[2] = {color_desc, depth_desc};
-      AU_TRY_DISCARD(create_images(device, Span<const ImageDesc>(descs), Span<Image *const>(handles)));
-
-      DescriptorUpdate update{.table = postprocess_descriptor_table,
-                              .binding = 0,
-                              .array_element = 0,
-                              .image = offscreen_color,
-                              .sampler = utils::get_default_sampler(device)};
-      update_descriptor_tables(device, span_from({update}));
-
-      current_width = width;
-      current_height = height;
-      return {};
-    };
-
-    SDL_ShowWindow(window);
-
-    logger.info("successfully initialized render-to-texture");
-
-    bool running = true;
+    Targets targets{};
     f32 rotation = 0.0f;
-    while (running)
+    while (window.handle_events())
     {
-      SDL_Event event;
-      while (SDL_PollEvent(&event))
+      if (int width = 0, height = 0; window.take_new_size(width, height))
+        AU_TRY_DISCARD(device.resize(static_cast<u32>(width), static_cast<u32>(height)));
+
+      if (const Size size = device.screen_size(); size != targets.size)
       {
-        if ((event.type == SDL_EVENT_QUIT) ||
-            ((event.type == SDL_EVENT_KEY_DOWN) && (event.key.scancode == SDL_SCANCODE_ESCAPE)))
-          running = false;
-        else if (event.type == SDL_EVENT_WINDOW_RESIZED)
-        {
-          AU_TRY_DISCARD(resize_swapchain(device, event.window.data1, event.window.data2));
-        }
+        // A frame may still use the table, which cannot be changed then.
+        device.wait_idle();
+        device.destroy_image(targets.color);
+        device.destroy_image(targets.depth);
+        targets = AU_TRY(create_targets(device, size));
+        const DescriptorUpdate updates[] = {{.binding = 0, .image = targets.color, .sampler = sampler}};
+        AU_TRY_DISCARD(device.update_descriptor_table(effect_table, updates));
       }
 
-      u32 width = 800, height = 600;
-      get_swapchain_extent(device, width, height);
-
-      // Ensure offscreen textures match swapchain size
-      AU_TRY_DISCARD(update_offscreen_resources(width, height));
-
-      mat4 proj =
-          perspective(Angle::from_degrees(45.0f), (f32) width / (f32) height, 0.1f, 100.0f, DepthRange::ZeroToOne)
-              .value_or(mat4{});
-      mat4 view = look_at(vec3(0.0f, 2.0f, 2.5f), vec3(0.0f, 0.0f, 0.0f), vec3(0.0f, 1.0f, 0.0f)).value_or(mat4{});
-
-      // Vulkan specific adjustments
-      proj.y.y *= -1;
-
-      mat4 proj_view = proj * view;
-
-      {
-        const auto ptr = map_frame_bound_buffer(device, ubo_global_data_buffer);
-        memcpy(ptr, &proj_view, sizeof(mat4));
-        unmap_buffer(device, ubo_global_data_buffer);
-      }
-
-      const auto cmd = begin_frame(device);
-
-      // --- Pass 1: Render to Offscreen Texture ---
-
-      // Transition offscreen images to targets
-      ImageBarrier to_target_barriers[] = {{offscreen_color, EResourceState::Undefined, EResourceState::ColorTarget},
-                                           {offscreen_depth, EResourceState::Undefined, EResourceState::DepthTarget}};
-      cmd_pipeline_barrier(cmd, {}, Span<const ImageBarrier>(to_target_barriers));
-
-      cmd_begin_pipeline(cmd, offscreen_pipeline);
-
-      ColorAttachment offscreen_color_attachment{
-          .texture = offscreen_color,
-          .clear_color = {0.1f, 0.1f, 0.2f, 1.0f},
-          .load_op_clear = true,
-          .store_op_store = true,
-      };
-
-      DepthAttachment offscreen_depth_attachment{
-          .texture = offscreen_depth,
-          .clear_depth = 1.0f,
-          .load_op_clear = true,
-          .store_op_store = true,
-      };
-
-      RenderingInfo offscreen_rendering_info{
-          .width = width,
-          .height = height,
-          .color_attachments = Span<const ColorAttachment>(&offscreen_color_attachment, 1),
-          .depth_attachment = &offscreen_depth_attachment,
-      };
-
-      cmd_begin_rendering(device, cmd, offscreen_rendering_info);
-
-      cmd_bind_frame_bound_descriptor_table(cmd, 0, offscreen_pipeline, global_data_descriptor_table);
-
-      cmd_set_viewport(cmd, 0, 0, (f32) width, (f32) height);
-      cmd_set_scissor(cmd, 0, 0, width, height);
-
-      cmd_bind_vertex_buffers(cmd, 0, span_from({vertex_buffer}), span_from({u64{0}}));
-      cmd_bind_index_buffer(cmd, index_buffer, 0, false);
-
+      auto frame = AU_TRY(device.begin_frame());
+      if (!frame.has_value())
+        continue;
       rotation += 0.01f;
-      mat4 model = to_mat4(rotation_around(vec3(0.5f, 1.0f, 0.0f), Angle::from_radians(rotation)).value_or(quat{}));
+      AU_TRY_DISCARD(device.write_buffer(camera_buffer, bytes_of(camera_matrix(targets.size))));
 
-      cmd_push_constants(cmd, offscreen_pipeline, 0, sizeof(mat4), &model);
-
-      cmd_draw_indexed(cmd, 36, 1, 0, 0, 0);
-
-      cmd_end_rendering(cmd);
-
-      cmd_end_pipeline(cmd, offscreen_pipeline);
-
-      // --- Pass 2: Render to Swapchain (Post-process) ---
-
-      // Transition offscreen color to shader read
-      ImageBarrier to_read_barriers[] = {{offscreen_color, EResourceState::ColorTarget, EResourceState::GeneralRead}};
-      cmd_pipeline_barrier(cmd, {}, Span<const ImageBarrier>(to_read_barriers));
-
-      cmd_begin_pipeline(cmd, postprocess_pipeline);
-
-      ColorAttachment swapchain_color_attachment{
-          .texture = nullptr, // Render to swapchain
-          .clear_color = {0.0f, 0.0f, 0.0f, 1.0f},
-          .load_op_clear = true,
-          .store_op_store = true,
+      const ImageBarrier to_targets[] = {
+          {.image = targets.color, .before = ResourceState::Undefined, .after = ResourceState::ColorTarget},
+          {.image = targets.depth, .before = ResourceState::Undefined, .after = ResourceState::DepthTarget},
       };
+      frame->barrier(to_targets);
+      const ColorAttachment colors[] = {{.image = targets.color, .clear_color = {0.1f, 0.1f, 0.2f, 1.0f}}};
+      frame->begin_render_pass({
+          .width = targets.size.width,
+          .height = targets.size.height,
+          .colors = colors,
+          .depth = DepthAttachment{.image = targets.depth},
+      });
+      frame->bind_pipeline(cube_pipeline);
+      frame->bind_descriptor_table(0, camera_table);
+      frame->bind_vertex_buffer(0, vertex_buffer);
+      frame->bind_index_buffer(index_buffer, IndexType::U16);
+      frame->push_constants(model_matrix(rotation));
+      frame->draw_indexed(36);
+      frame->end_render_pass();
 
-      RenderingInfo swapchain_rendering_info{
-          .width = width,
-          .height = height,
-          .color_attachments = Span<const ColorAttachment>(&swapchain_color_attachment, 1),
-          .depth_attachment = nullptr,
-      };
-
-      cmd_begin_rendering(device, cmd, swapchain_rendering_info);
-
-      cmd_bind_descriptor_table(cmd, 0, postprocess_pipeline, postprocess_descriptor_table, Span<const u32>());
-
-      cmd_set_viewport(cmd, 0, 0, (f32) width, (f32) height);
-      cmd_set_scissor(cmd, 0, 0, width, height);
-
-      cmd_draw(cmd, 3, 1, 0, 0); // Draw full screen triangle
-
-      cmd_end_rendering(cmd);
-
-      cmd_end_pipeline(cmd, postprocess_pipeline);
-
-      end_frame(device);
+      const ImageBarrier to_shader[] = {
+          {.image = targets.color, .before = ResourceState::ColorTarget, .after = ResourceState::GeneralRead}};
+      frame->barrier(to_shader);
+      const ColorAttachment screen[] = {{}};
+      frame->begin_render_pass({.colors = screen});
+      frame->bind_pipeline(effect_pipeline);
+      frame->bind_descriptor_table(0, effect_table);
+      frame->draw(3);
+      frame->end_render_pass();
+      AU_TRY_DISCARD(std::move(*frame).end());
     }
-
-    wait_idle(device);
-
-    if (offscreen_color)
-      destroy_images(device, span_from({offscreen_color}));
-    if (offscreen_depth)
-      destroy_images(device, span_from({offscreen_depth}));
-
-    utils::shutdown(device);
-
-    destroy_binding_layouts(device, span_from({global_data_binding_layout, postprocess_binding_layout}));
-
-    destroy_pipeline(device, offscreen_pipeline);
-    destroy_pipeline(device, postprocess_pipeline);
-
-    destroy_buffers(device, span_from({vertex_buffer, index_buffer, ubo_global_data_buffer}));
-
-    destroy_device(device);
-
-    logger.info("cleanly exited render-to-texture");
-
-    SDL_DestroyWindow(window);
-    SDL_Quit();
-
     return {};
   }
-} // namespace ghi
+} // namespace
 
 int main()
 {
-  au::auxid::MainThreadGuard _thread_guard;
+  const auxid::MainThreadGuard guard;
 
-  if (const auto res = ghi::main(); !res)
+  if (const auto result = run(); result.is_err())
   {
-    au::auxid::get_thread_logger().error("{}", res.error().describe());
-    return -1;
+    auxid::get_thread_logger().error("{}", result.unwrap_err().describe());
+    return 1;
   }
-
   return 0;
 }

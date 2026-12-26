@@ -7,19 +7,21 @@
 // A copy of this license is included in the LICENSE file at the root of this project,
 // and is also available at <https://www.apache.org/licenses/LICENSE-2.0>.
 
-#include <cstdio>
-#include <cstring>
-
 #include <auxid/macros.hpp>
+
+#include <utility>
 
 #include <emscripten.h>
 
 import auxid;
 import iaghi;
 
-namespace ghi
+using namespace au;
+using namespace iaghi;
+
+namespace
 {
-  constexpr const char *COMPUTE_SHADER_WGSL = R"wgsl(
+  constexpr const char *SHADER = R"wgsl(
 struct Params {
   num_elements: u32,
   scale: f32,
@@ -41,191 +43,98 @@ fn cs_main(@builtin(global_invocation_id) gid: vec3<u32>) {
 }
 )wgsl";
 
-  struct ComputeParams
+  // Like Params in the shader.
+  struct Params
   {
-    u32 num_elements;
+    u32 count;
     f32 scale;
-    u32 pad0;
-    u32 pad1;
+    u32 padding[2];
   };
 
   String g_status_text;
 
-  auto run_compute() -> Result<String>
+  auto run() -> Result<String>
   {
-    auto &logger = auxid::get_thread_logger();
+    // Waiting for the GPU works on the web when it is linked with -sASYNCIFY or -sJSPI.
+    auto device = AU_TRY(Device::create({.app_name = "WebGPU hello compute", .has_validation = true}));
 
-    const InitInfo init_info{
-        .app_name = "IAGHI WebGPU Hello Compute",
-        .validation_enabled = true,
-        .surface_width = 1,
-        .surface_height = 1,
-        .surface_creation_callback = nullptr,
-        .surface_creation_callback_user_data = nullptr,
+    constexpr Params PARAMS{.count = 1024, .scale = 2.0f, .padding = {}};
+    Vec<f32> values(PARAMS.count);
+    for (u32 i = 0; i < PARAMS.count; ++i)
+      values[i] = static_cast<f32>(i);
+
+    const auto params = AU_TRY(device.create_buffer({
+        .size = sizeof(Params),
+        .usage = BufferUsage::StaticUniform,
+        .data = bytes_of(PARAMS),
+        .name = "params",
+    }));
+    const auto source = AU_TRY(device.create_buffer({
+        .size = PARAMS.count * sizeof(f32),
+        .usage = BufferUsage::StaticStorage,
+        .data = bytes_of(values),
+        .name = "source",
+    }));
+    const auto result = AU_TRY(device.create_buffer({
+        .size = PARAMS.count * sizeof(f32),
+        .usage = BufferUsage::StaticStorage,
+        .is_cpu_visible = true,
+        .name = "result",
+    }));
+
+    const BindingLayoutEntry entries[] = {
+        {.binding = 0, .stages = ShaderStage::Compute, .type = BindingType::UniformBuffer},
+        {.binding = 1, .stages = ShaderStage::Compute, .type = BindingType::StorageBuffer, .is_read_only = true},
+        {.binding = 2, .stages = ShaderStage::Compute, .type = BindingType::StorageBuffer},
     };
-
-    // Synchronous device creation works on WebGPU when linked with -sASYNCIFY or -sJSPI.
-    AU_TRY_VAR(const device, create_device(init_info));
-
-    constexpr u32 num_elements = 1024;
-    constexpr f32 scale = 2.0f;
-    constexpr usize buffer_size = num_elements * sizeof(f32);
-
-    Vec<f32> initial_data(num_elements);
-    for (u32 i = 0; i < num_elements; ++i)
-      initial_data[i] = static_cast<f32>(i);
-
-    const BufferDesc params_desc{
-        .size_bytes = sizeof(ComputeParams),
-        .usage = EBufferUsage::StaticUniform,
-        .cpu_visible = true,
-        .debug_name = "compute_params",
+    const auto layout = AU_TRY(device.create_binding_layout(entries));
+    const auto table = AU_TRY(device.create_descriptor_table(layout));
+    const DescriptorUpdate updates[] = {
+        {.binding = 0, .buffer = params},
+        {.binding = 1, .buffer = source},
+        {.binding = 2, .buffer = result},
     };
-    const BufferDesc input_desc{
-        .size_bytes = buffer_size,
-        .usage = EBufferUsage::StaticStorage | EBufferUsage::TransferDst,
-        .cpu_visible = true,
-        .debug_name = "input_buffer",
-    };
-    const BufferDesc output_desc{
-        .size_bytes = buffer_size,
-        .usage = EBufferUsage::StaticStorage | EBufferUsage::TransferSrc,
-        .cpu_visible = true,
-        .debug_name = "output_buffer",
-    };
+    AU_TRY_DISCARD(device.update_descriptor_table(table, updates));
 
-    Buffer params_buffer{};
-    Buffer input_buffer{};
-    Buffer output_buffer{};
-    AU_TRY_DISCARD(create_buffers(device, span_from({params_desc, input_desc, output_desc}),
-                                  span_from({&params_buffer, &input_buffer, &output_buffer})));
+    const auto shader = AU_TRY(device.create_shader_from_wgsl(SHADER, ShaderStage::Compute, "cs_main"));
+    const BindingLayout layouts[] = {layout};
+    const auto pipeline =
+        AU_TRY(device.create_compute_pipeline({.compute_shader = shader, .binding_layouts = layouts}));
 
-    const ComputeParams params{num_elements, scale, 0u, 0u};
-    if (void *ptr = map_buffer(device, params_buffer))
+    AU_TRY_DISCARD(device.execute([&](Commands &commands) {
+      commands.bind_pipeline(pipeline);
+      commands.bind_descriptor_table(0, table);
+      commands.dispatch((PARAMS.count + 63) / 64);
+    }));
+
+    Vec<f32> scaled(PARAMS.count);
+    AU_TRY_DISCARD(device.read_buffer_into(result, writable_bytes_of(scaled)));
+    for (u32 i = 0; i < PARAMS.count; ++i)
     {
-      std::memcpy(ptr, &params, sizeof(ComputeParams));
-      unmap_buffer(device, params_buffer);
+      if (scaled[i] != values[i] * PARAMS.scale)
+        return fail("{} * {} is not {}", values[i], PARAMS.scale, scaled[i]);
     }
-
-    if (void *ptr = map_buffer(device, input_buffer))
-    {
-      std::memcpy(ptr, initial_data.data(), buffer_size);
-      unmap_buffer(device, input_buffer);
-    }
-
-    const BindingLayoutEntry layout_entries[3] = {
-        {
-            .binding = 0,
-            .count = 1,
-            .visibility = EShaderStage::Compute,
-            .type = EDescriptorType::UniformBuffer,
-        },
-        {
-            .binding = 1,
-            .count = 1,
-            .visibility = EShaderStage::Compute,
-            .type = EDescriptorType::StorageBuffer,
-            .read_only = true,
-        },
-        {
-            .binding = 2,
-            .count = 1,
-            .visibility = EShaderStage::Compute,
-            .type = EDescriptorType::StorageBuffer,
-            .read_only = false,
-        },
-    };
-
-    BindingLayout binding_layout{};
-    AU_TRY_DISCARD(create_binding_layouts(device, span_from({Span<const BindingLayoutEntry>(layout_entries)}),
-                                          span_from({&binding_layout})));
-
-    DescriptorTable descriptor_table{};
-    AU_TRY_DISCARD(create_descriptor_tables(device, false, binding_layout, span_from({&descriptor_table})));
-
-    const DescriptorUpdate updates[3] = {
-        {.table = descriptor_table, .binding = 0, .array_element = 0, .buffer = params_buffer},
-        {.table = descriptor_table, .binding = 1, .array_element = 0, .buffer = input_buffer},
-        {.table = descriptor_table, .binding = 2, .array_element = 0, .buffer = output_buffer},
-    };
-    update_descriptor_tables(device, Span<const DescriptorUpdate>(updates));
-
-    AU_TRY_VAR(const compute_shader,
-               create_shader_from_wgsl(device, COMPUTE_SHADER_WGSL, EShaderStage::Compute, "cs_main"));
-
-    const ComputePipelineDesc pipe_desc{
-        .compute_shader = compute_shader,
-        .binding_layouts = Span<const BindingLayout>(&binding_layout, 1),
-    };
-    AU_TRY_VAR(const pipeline, create_compute_pipeline(device, pipe_desc));
-
-    const CommandBuffer cmd = begin_frame(device);
-    cmd_begin_pipeline(cmd, pipeline);
-    cmd_bind_descriptor_table(cmd, 0, pipeline, descriptor_table, {});
-    cmd_dispatch(cmd, (num_elements + 63u) / 64u, 1, 1);
-    cmd_end_pipeline(cmd, pipeline);
-    end_frame(device);
-
-    wait_idle(device);
-    invalidate_buffer(device, output_buffer);
-
-    const auto *output_data = static_cast<const f32 *>(map_buffer(device, output_buffer));
-    if (!output_data)
-      return fail("Failed to map output buffer after compute dispatch");
-
-    u32 mismatches = 0;
-    for (u32 i = 0; i < num_elements; ++i)
-    {
-      const f32 expected = initial_data[i] * scale;
-      if (output_data[i] != expected)
-        ++mismatches;
-    }
-
-    const f32 sample_0 = output_data[0];
-    const f32 sample_63 = output_data[63];
-    const f32 sample_last = output_data[num_elements - 1];
-
-    unmap_buffer(device, output_buffer);
-
-    destroy_pipeline(device, pipeline);
-    destroy_shaders(device, span_from({compute_shader}));
-    destroy_binding_layouts(device, span_from({binding_layout}));
-    destroy_buffers(device, span_from({params_buffer, input_buffer, output_buffer}));
-    destroy_device(device);
-
-    if (mismatches > 0)
-      return fail("Compute verification failed with {} mismatches", mismatches);
-
-    char buf[256];
-    std::snprintf(buf, sizeof(buf), "PASS: %u/%u elements verified on WebGPU compute ([0]=%.1f, [63]=%.1f, [1023]=%.1f)",
-                  num_elements, num_elements, sample_0, sample_63, sample_last);
-    String summary(buf);
-    logger.info("{}", summary);
-    return summary;
+    return String::format("PASS: {}/{} elements verified on WebGPU compute (the last is {})", PARAMS.count,
+                          PARAMS.count, scaled[PARAMS.count - 1]);
   }
-} // namespace ghi
+} // namespace
 
 extern "C"
 {
   EMSCRIPTEN_KEEPALIVE auto iaghi_compute_run() -> const char *
   {
-    auto res = ghi::run_compute();
-    if (!res)
-    {
-      ghi::g_status_text = au::String("ERROR: ");
-      ghi::g_status_text.append(res.error().describe());
-      au::auxid::get_thread_logger().error("{}", ghi::g_status_text);
-    }
+    auto result = run();
+    if (result.is_ok())
+      g_status_text = std::move(result.unwrap());
     else
-    {
-      ghi::g_status_text = std::move(res.unwrap());
-    }
-    return ghi::g_status_text.c_str();
+      g_status_text = String::format("ERROR: {}", result.unwrap_err().describe());
+    auxid::get_thread_logger().info("{}", g_status_text);
+    return g_status_text.c_str();
   }
 }
 
 int main()
 {
-  au::auxid::initialize_main_thread();
+  auxid::initialize_main_thread();
   return 0;
 }

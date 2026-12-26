@@ -13,6 +13,7 @@ module;
 #include <cstdint>
 #include <functional>
 #include <utility>
+#include <vector>
 
 #include <webgpu/webgpu.h>
 
@@ -21,11 +22,12 @@ module;
 module iaghi.webgpu;
 
 import auxid;
-import iaghi.definitions;
+import iaghi.types;
+import iaghi.backend;
 
 #include "../../../internal/webgpu_macros.hpp"
 
-namespace ghi
+namespace iaghi::backend
 {
   using namespace au;
 
@@ -510,6 +512,11 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     m_descriptor_tables.push_back(table);
   }
 
+  auto WebGPUDevice::untrack_descriptor_table(WebGPUDescriptorTable *table) -> void
+  {
+    std::erase(m_descriptor_tables, table);
+  }
+
   auto WebGPUDevice::push_error_scope() -> void
   {
     if (m_device && m_supports_timed_wait)
@@ -643,8 +650,10 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
 
   auto WebGPUDevice::generate_mipmaps(WGPUCommandEncoder encoder, WebGPUImage &image) -> Result<void>
   {
-    if (image.get_mip_level_count() <= 1 || image.get_type() == ETextureType::_3D)
+    if (image.get_mip_level_count() <= 1)
       return {};
+    if (image.get_type() == ImageType::Image3D)
+      return fail(Status::Unsupported, "the WebGPU backend cannot make the smaller levels of a 3D image");
 
     AU_TRY_VAR(pipeline, get_or_create_mipmap_pipeline(image.get_format()));
 
@@ -709,4 +718,4 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
 
     return {};
   }
-} // namespace ghi
+} // namespace iaghi::backend

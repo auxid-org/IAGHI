@@ -20,15 +20,16 @@ module;
 module iaghi.webgpu;
 
 import auxid;
-import iaghi.definitions;
+import iaghi.types;
+import iaghi.backend;
 
 #include "../../../internal/webgpu_macros.hpp"
 
-namespace ghi
+namespace iaghi::backend
 {
   using namespace au;
 
-  auto WebGPUShaderModule::create_wgsl(WebGPUDevice &device, StringView wgsl_code, EShaderStage stage,
+  auto WebGPUShaderModule::create_wgsl(WebGPUDevice &device, StringView wgsl_code, ShaderStage stage,
                                        const char *entry_point) -> Result<WebGPUShaderModule>
   {
     if (wgsl_code.empty())
@@ -84,55 +85,55 @@ namespace ghi
                     entry.binding, entry.count, entry.is_bindless);
       }
 
-      if (entry.type == EDescriptorType::CombinedImageSampler)
+      if (entry.type == BindingType::CombinedImageSampler)
       {
-        return fail("WebGPU backend does not support EDescriptorType::CombinedImageSampler (binding {}); use separate "
-                    "EDescriptorType::SampledImage and EDescriptorType::Sampler bindings",
+        return fail("WebGPU backend does not support BindingType::CombinedImageSampler (binding {}); use separate "
+                    "BindingType::SampledImage and BindingType::Sampler bindings",
                     entry.binding);
       }
 
       WGPUBindGroupLayoutEntry b = WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT;
       b.binding = entry.binding;
-      b.visibility = WebGPUBackend::map_shader_stage_enum_to_wgpu(entry.visibility);
+      b.visibility = WebGPUBackend::map_shader_stage_enum_to_wgpu(entry.stages);
 
       const bool has_vertex_visibility =
-          (static_cast<u32>(entry.visibility) & static_cast<u32>(EShaderStage::Vertex)) != 0;
+          (static_cast<u32>(entry.stages) & static_cast<u32>(ShaderStage::Vertex)) != 0;
 
       switch (entry.type)
       {
-      case EDescriptorType::UniformBuffer:
+      case BindingType::UniformBuffer:
         b.buffer.type = WGPUBufferBindingType_Uniform;
         b.buffer.hasDynamicOffset = WGPU_FALSE;
         break;
-      case EDescriptorType::DynamicUniformBuffer:
+      case BindingType::DynamicUniformBuffer:
         b.buffer.type = WGPUBufferBindingType_Uniform;
         b.buffer.hasDynamicOffset = WGPU_TRUE;
         break;
-      case EDescriptorType::StorageBuffer:
-        b.buffer.type = (entry.read_only || has_vertex_visibility) ? WGPUBufferBindingType_ReadOnlyStorage
+      case BindingType::StorageBuffer:
+        b.buffer.type = (entry.is_read_only || has_vertex_visibility) ? WGPUBufferBindingType_ReadOnlyStorage
                                                                    : WGPUBufferBindingType_Storage;
         b.buffer.hasDynamicOffset = WGPU_FALSE;
         break;
-      case EDescriptorType::DynamicStorageBuffer:
-        b.buffer.type = (entry.read_only || has_vertex_visibility) ? WGPUBufferBindingType_ReadOnlyStorage
+      case BindingType::DynamicStorageBuffer:
+        b.buffer.type = (entry.is_read_only || has_vertex_visibility) ? WGPUBufferBindingType_ReadOnlyStorage
                                                                    : WGPUBufferBindingType_Storage;
         b.buffer.hasDynamicOffset = WGPU_TRUE;
         break;
-      case EDescriptorType::SampledImage:
-        b.texture.sampleType = entry.depth_texture ? WGPUTextureSampleType_Depth : WGPUTextureSampleType_Float;
+      case BindingType::SampledImage:
+        b.texture.sampleType = entry.is_depth_image ? WGPUTextureSampleType_Depth : WGPUTextureSampleType_Float;
         b.texture.viewDimension = WGPUTextureViewDimension_2D;
         b.texture.multisampled = WGPU_FALSE;
         break;
-      case EDescriptorType::StorageImage:
+      case BindingType::StorageImage:
         b.storageTexture.access =
-            entry.read_only ? WGPUStorageTextureAccess_ReadOnly : WGPUStorageTextureAccess_WriteOnly;
+            entry.is_read_only ? WGPUStorageTextureAccess_ReadOnly : WGPUStorageTextureAccess_WriteOnly;
         b.storageTexture.format = WGPUTextureFormat_RGBA8Unorm;
         b.storageTexture.viewDimension = WGPUTextureViewDimension_2D;
         break;
-      case EDescriptorType::Sampler:
+      case BindingType::Sampler:
         b.sampler.type = WGPUSamplerBindingType_Filtering;
         break;
-      case EDescriptorType::CombinedImageSampler:
+      case BindingType::CombinedImageSampler:
       default:
         return fail("Unsupported descriptor type in WebGPU binding layout");
       }
@@ -228,10 +229,10 @@ namespace ghi
 
       switch (layout_entry.type)
       {
-      case EDescriptorType::UniformBuffer:
-      case EDescriptorType::DynamicUniformBuffer:
-      case EDescriptorType::StorageBuffer:
-      case EDescriptorType::DynamicStorageBuffer:
+      case BindingType::UniformBuffer:
+      case BindingType::DynamicUniformBuffer:
+      case BindingType::StorageBuffer:
+      case BindingType::DynamicStorageBuffer:
         if (!bound->buffer)
         {
           logger.error("WebGPUDescriptorTable: Buffer binding {} is null", layout_entry.binding);
@@ -250,8 +251,8 @@ namespace ghi
         }
         break;
 
-      case EDescriptorType::SampledImage:
-      case EDescriptorType::StorageImage:
+      case BindingType::SampledImage:
+      case BindingType::StorageImage:
         if (!bound->image)
         {
           logger.error("WebGPUDescriptorTable: Image binding {} is null", layout_entry.binding);
@@ -260,7 +261,7 @@ namespace ghi
         e.textureView = bound->image->get_view();
         break;
 
-      case EDescriptorType::Sampler:
+      case BindingType::Sampler:
         if (!bound->sampler)
         {
           logger.error("WebGPUDescriptorTable: Sampler binding {} is null", layout_entry.binding);
@@ -292,8 +293,8 @@ namespace ghi
     if (!desc.push_constant_ranges.empty())
       return fail("WebGPU backend does not support push constants; use FrameBoundUniform or DynamicUniformBuffer");
 
-    if (desc.polygon_mode != EPolygonMode::Fill)
-      return fail("WebGPU backend only supports EPolygonMode::Fill");
+    if (desc.polygon_mode != PolygonMode::Fill)
+      return fail("WebGPU backend only supports PolygonMode::Fill");
 
     if (!desc.vertex_shader)
       return fail("WebGPU graphics pipeline requires a vertex shader");
@@ -369,7 +370,7 @@ namespace ghi
       color_formats.push_back(device.get_swapchain().get_color_format());
       if (desc.enable_depth_test)
       {
-        depth_format = (desc.depth_target_format != EFormat::Undefined)
+        depth_format = (desc.depth_target_format != Format::Undefined)
                            ? WebGPUBackend::map_format_enum_to_wgpu(desc.depth_target_format)
                            : device.get_swapchain().get_depth_format();
       }
@@ -378,7 +379,7 @@ namespace ghi
     {
       for (const auto fmt : desc.color_target_formats)
         color_formats.push_back(WebGPUBackend::map_format_enum_to_wgpu(fmt));
-      if (desc.depth_target_format != EFormat::Undefined)
+      if (desc.depth_target_format != Format::Undefined)
         depth_format = WebGPUBackend::map_format_enum_to_wgpu(desc.depth_target_format);
     }
 
@@ -592,6 +593,16 @@ namespace ghi
     return {};
   }
 
+  auto WebGPUBackend::destroy_descriptor_table(Device device, DescriptorTable table) -> void
+  {
+    if (!table)
+      return;
+    auto *const table_impl = reinterpret_cast<WebGPUDescriptorTable *>(table);
+    reinterpret_cast<WebGPUDevice *>(device)->untrack_descriptor_table(table_impl);
+    table_impl->destroy();
+    delete table_impl;
+  }
+
   auto WebGPUBackend::update_descriptor_tables(Device device, Span<const DescriptorUpdate> updates) -> void
   {
     AU_UNUSED(device);
@@ -623,7 +634,7 @@ namespace ghi
     }
   }
 
-  auto WebGPUBackend::create_shader(Device device, const void *spirv_code, usize size, EShaderStage stage)
+  auto WebGPUBackend::create_shader(Device device, const void *spirv_code, usize size, ShaderStage stage)
       -> Result<Shader>
   {
     AU_UNUSED(device);
@@ -633,7 +644,7 @@ namespace ghi
     return fail("WebGPU backend requires WGSL source; use create_shader_from_wgsl()");
   }
 
-  auto WebGPUBackend::create_shader_from_wgsl(Device device, StringView wgsl_code, EShaderStage stage,
+  auto WebGPUBackend::create_shader_from_wgsl(Device device, StringView wgsl_code, ShaderStage stage,
                                               const char *entry_point) -> Result<Shader>
   {
     auto *dev = reinterpret_cast<WebGPUDevice *>(device);
@@ -679,4 +690,4 @@ namespace ghi
     base->destroy();
     delete base;
   }
-} // namespace ghi
+} // namespace iaghi::backend

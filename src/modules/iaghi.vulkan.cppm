@@ -12,7 +12,7 @@ module;
 #include <auxid/macros.hpp>
 
 import auxid;
-export import iaghi.definitions;
+export import iaghi.types;
 
 #include "../internal/vulkan_macros.hpp"
 
@@ -20,7 +20,7 @@ export module iaghi.vulkan;
 
 import iaghi.backend;
 
-export namespace ghi
+export namespace iaghi::backend
 {
   inline constexpr u32 NUM_FRAMES_BUFFERED = 3;
 
@@ -29,6 +29,8 @@ export namespace ghi
   class VulkanBackend
   {
 public:
+    static constexpr bool HAS_PUSH_CONSTANTS = true;
+
     static auto create_device(const InitInfo &init_info) -> Result<Device>;
     static auto create_device_async(const InitInfo &init_info, std::function<void(Result<Device>)> on_complete) -> void;
     static auto destroy_device(Device device) -> void;
@@ -36,10 +38,8 @@ public:
     static auto create_buffers(Device device, Span<const BufferDesc> descs, Span<Buffer *const> out_handles)
         -> Result<void>;
     static auto destroy_buffers(Device device, Span<const Buffer> handles) -> void;
-    static auto map_frame_bound_buffer(Device device, Buffer buffer) -> void *;
-    static auto map_buffer(Device device, Buffer buffer) -> void *;
-    static auto unmap_buffer(Device device, Buffer buffer) -> void;
-    static auto invalidate_buffer(Device device, Buffer buffer) -> void;
+    static auto write_buffer(Device device, Buffer buffer, u64 offset, Span<const u8> bytes) -> Result<bool>;
+    static auto read_buffer(Device device, Buffer buffer, u64 offset, Span<u8> out) -> Result<void>;
 
     static auto create_images(Device device, Span<const ImageDesc> descs, Span<Image *const> out_handles)
         -> Result<void>;
@@ -57,10 +57,11 @@ public:
 
     static auto create_descriptor_tables(Device device, bool is_frame_bound, BindingLayout layout,
                                          Span<DescriptorTable *const> out_tables) -> Result<void>;
+    static auto destroy_descriptor_table(Device device, DescriptorTable table) -> void;
     static auto update_descriptor_tables(Device device, Span<const DescriptorUpdate> updates) -> void;
 
-    static auto create_shader(Device device, const void *spirv_code, usize size, EShaderStage stage) -> Result<Shader>;
-    static auto create_shader_from_wgsl(Device device, StringView wgsl_code, EShaderStage stage,
+    static auto create_shader(Device device, const void *spirv_code, usize size, ShaderStage stage) -> Result<Shader>;
+    static auto create_shader_from_wgsl(Device device, StringView wgsl_code, ShaderStage stage,
                                         const char *entry_point = "main") -> Result<Shader>;
     static auto destroy_shaders(Device device, Span<const Shader> shaders) -> void;
 
@@ -69,12 +70,12 @@ public:
     static auto destroy_pipeline(Device device, Pipeline pipeline) -> void;
 
     static auto resize_swapchain(Device device, u32 width, u32 height) -> Result<void>;
-    static auto get_swapchain_format(Device device) -> EFormat;
+    static auto get_swapchain_format(Device device) -> Format;
     static auto get_swapchain_extent(Device device, u32 &width, u32 &height) -> void;
     static auto get_swapchain_image_count(Device device) -> u32;
 
-    static auto begin_frame(Device device) -> CommandBuffer;
-    static auto end_frame(Device device) -> void;
+    static auto begin_frame(Device device) -> Result<CommandBuffer>;
+    static auto end_frame(Device device) -> Result<void>;
     static auto get_active_frame_index(Device device) -> u32;
 
     static auto copy_backbuffer_to_cpu(Device device, Span<u8> out_data) -> Result<void>;
@@ -124,18 +125,17 @@ public:
 public:
     static auto is_vk_depth_format(VkFormat format) -> bool;
     static auto is_vk_depth_stencil_format(VkFormat format) -> bool;
-    static auto map_format_enum_to_vk(EFormat format) -> VkFormat;
-    static auto map_vk_to_format_enum(VkFormat format) -> EFormat;
-    static auto map_shader_stage_enum_to_vk(EShaderStage stage) -> VkShaderStageFlags;
+    static auto map_format_enum_to_vk(Format format) -> VkFormat;
+    static auto map_vk_to_format_enum(VkFormat format) -> Format;
+    static auto map_shader_stage_enum_to_vk(ShaderStage stage) -> VkShaderStageFlags;
     static auto map_buffer_usage_enum_to_vk(u32 usage_flags) -> VkBufferUsageFlags;
-    static auto map_descriptor_type_enum_to_vk(EDescriptorType type) -> VkDescriptorType;
-    static auto map_input_rate_enum_to_vk(EInputRate rate) -> VkVertexInputRate;
-    static auto map_polygon_mode_to_vk(EPolygonMode mode) -> VkPolygonMode;
-    static auto map_cull_mode_to_vk(ECullMode mode) -> VkCullModeFlags;
-    static auto map_primitive_type_to_vk(EPrimitiveType type) -> VkPrimitiveTopology;
-    static auto map_blend_mode_to_vk(EBlendMode mode) -> VkPipelineColorBlendAttachmentState;
+    static auto map_descriptor_type_enum_to_vk(BindingType type) -> VkDescriptorType;
+    static auto map_input_rate_enum_to_vk(InputRate rate) -> VkVertexInputRate;
+    static auto map_polygon_mode_to_vk(PolygonMode mode) -> VkPolygonMode;
+    static auto map_cull_mode_to_vk(CullMode mode) -> VkCullModeFlags;
+    static auto map_primitive_type_to_vk(PrimitiveType type) -> VkPrimitiveTopology;
+    static auto map_blend_mode_to_vk(BlendMode mode) -> VkPipelineColorBlendAttachmentState;
   };
-
 
   class VulkanImage
   {
@@ -143,7 +143,7 @@ public:
     static auto create(VkDevice device, VmaAllocator allocator, VkFormat format, VkExtent3D extent,
                        VkImageUsageFlags usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
                        VkImageUsageFlags aspect_flags = VK_IMAGE_ASPECT_COLOR_BIT, u32 layer_count = 1,
-                       u32 mip_level_count = 1, ETextureType type = ETextureType::_2D) -> Result<VulkanImage>;
+                       u32 mip_level_count = 1, ImageType type = ImageType::Image2D) -> Result<VulkanImage>;
     auto destroy(VkDevice device, VmaAllocator allocator) -> void;
 
     [[nodiscard]] auto get_handle() const -> VkImage
@@ -161,7 +161,7 @@ public:
       return m_format;
     }
 
-    [[nodiscard]] auto get_format_enum() const -> EFormat
+    [[nodiscard]] auto get_format_enum() const -> Format
     {
       return m_format_enum;
     }
@@ -190,7 +190,7 @@ private:
     u32 m_mip_level_count{};
     VmaAllocation m_allocation{};
     VmaAllocationInfo m_allocation_info{};
-    EFormat m_format_enum{};
+    Format m_format_enum{};
   };
 
   class VulkanDevice;
@@ -220,9 +220,9 @@ public:
     auto recreate(VulkanDevice &device) -> Result<void>;
     auto recreate(VulkanDevice &device, u32 width, u32 height) -> Result<void>;
 
-    auto advance_frame(VkDevice device, VkSurfaceKHR surface) -> Result<bool>;
+    auto advance_frame(VulkanDevice &device) -> Result<bool>;
 
-    auto present(VkQueue graphics_queue, VkSurfaceKHR surface) -> void;
+    auto present(VulkanDevice &device) -> void;
 
 public:
     auto get_frame() -> Frame &
@@ -285,6 +285,22 @@ private:
     friend class VulkanBackend;
   };
 
+  // The functions of extensions, for one device. They are null if the extension is off.
+  struct ExtensionFunctions
+  {
+    PFN_vkCreateDebugUtilsMessengerEXT vkCreateDebugUtilsMessengerEXT{};
+    PFN_vkDestroyDebugUtilsMessengerEXT vkDestroyDebugUtilsMessengerEXT{};
+    PFN_vkDestroySurfaceKHR vkDestroySurfaceKHR{};
+    PFN_vkGetPhysicalDeviceSurfaceCapabilitiesKHR vkGetPhysicalDeviceSurfaceCapabilitiesKHR{};
+    PFN_vkGetPhysicalDeviceSurfaceFormatsKHR vkGetPhysicalDeviceSurfaceFormatsKHR{};
+    PFN_vkGetPhysicalDeviceSurfaceSupportKHR vkGetPhysicalDeviceSurfaceSupportKHR{};
+    PFN_vkAcquireNextImageKHR vkAcquireNextImageKHR{};
+    PFN_vkCreateSwapchainKHR vkCreateSwapchainKHR{};
+    PFN_vkDestroySwapchainKHR vkDestroySwapchainKHR{};
+    PFN_vkGetSwapchainImagesKHR vkGetSwapchainImagesKHR{};
+    PFN_vkQueuePresentKHR vkQueuePresentKHR{};
+  };
+
   class VulkanDevice
   {
 public:
@@ -339,6 +355,10 @@ public:
     }
 
 private:
+    auto load_instance_functions() -> void;
+    auto load_device_functions() -> void;
+
+    ExtensionFunctions m_functions{};
     VkDevice m_handle{};
     VkInstance m_instance{};
     VmaAllocator m_allocator{};
@@ -388,10 +408,8 @@ public:
 
     auto destroy() -> void;
 
-    auto map(u32 frame_index) -> void *;
-    auto unmap() -> void;
-    auto flush(u64 offset = 0, u64 size = VK_WHOLE_SIZE) -> void;
-    auto invalidate(u64 offset = 0, u64 size = VK_WHOLE_SIZE) -> void;
+    auto write(u32 frame_index, u64 offset, Span<const u8> bytes) -> Result<bool>;
+    auto read(u64 offset, Span<u8> out) -> Result<void>;
 
 public:
     auto get_device() -> VulkanDevice &
@@ -583,4 +601,4 @@ private:
   };
 
   static_assert(IAGHI_BACKEND<VulkanBackend>, "Each backend must satisfy the IAGHI_BACKEND concept");
-} // namespace ghi
+} // namespace iaghi::backend

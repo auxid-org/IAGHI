@@ -21,11 +21,12 @@ module;
 module iaghi.webgpu;
 
 import auxid;
-import iaghi.definitions;
+import iaghi.types;
+import iaghi.backend;
 
 #include "../../../internal/webgpu_macros.hpp"
 
-namespace ghi
+namespace iaghi::backend
 {
   using namespace au;
 
@@ -120,54 +121,43 @@ namespace ghi
       m_handle = nullptr;
     }
     m_cpu_shadow.clear();
-    m_is_mapped = false;
   }
 
-  auto WebGPUBuffer::map(u32 frame_index) -> void *
+  auto WebGPUBuffer::write(u32 frame_index, u64 offset, Span<const u8> bytes) -> Result<bool>
   {
-    if (!m_host_visible || m_cpu_shadow.empty())
-      return nullptr;
-
-    const u64 offset = m_is_frame_bound ? (static_cast<u64>(frame_index) * m_stride) : 0u;
-    if (offset >= m_cpu_shadow.size())
-      return nullptr;
-
-    m_mapped_frame_index = frame_index;
-    m_is_mapped = true;
-    return m_cpu_shadow.data() + offset;
-  }
-
-  auto WebGPUBuffer::unmap() -> void
-  {
-    if (!m_host_visible || !m_is_mapped || !m_handle)
-      return;
-
-    const u64 offset = m_is_frame_bound ? (static_cast<u64>(m_mapped_frame_index) * m_stride) : 0u;
-    const u64 slice_bytes = m_is_frame_bound ? m_unit_size : m_size;
-    u64 copy_bytes = (slice_bytes + 3u) & ~3ULL;
-    if (offset + copy_bytes > m_alloc_size)
-      copy_bytes = m_alloc_size - offset;
-
-    if (copy_bytes > 0)
+    const u64 start = (m_is_frame_bound ? frame_index * m_stride : 0u) + offset;
+    if (m_host_visible)
     {
-      wgpuQueueWriteBuffer(m_device_ref.get_queue(), m_handle, offset, m_cpu_shadow.data() + offset,
-                           static_cast<usize>(copy_bytes));
+      // The queue takes only whole groups of 4 bytes. The bytes around come from the copy that the CPU keeps.
+      std::memcpy(m_cpu_shadow.data() + start, bytes.data(), bytes.size());
+      const u64 first = start & ~3ULL;
+      const u64 last = std::min<u64>((start + bytes.size() + 3u) & ~3ULL, m_alloc_size);
+      wgpuQueueWriteBuffer(m_device_ref.get_queue(), m_handle, first, m_cpu_shadow.data() + first,
+                           static_cast<usize>(last - first));
+      return true;
     }
 
-    m_is_mapped = false;
+    const usize whole = bytes.size() & ~usize{3};
+    if ((start & 3u) != 0 || (whole != bytes.size() && start + bytes.size() != m_size))
+      return fail(Status::InvalidArgument,
+                  "on the web, offset and size must be multiples of 4 for a buffer that the CPU cannot see");
+    if (whole > 0)
+      wgpuQueueWriteBuffer(m_device_ref.get_queue(), m_handle, start, bytes.data(), whole);
+    if (whole != bytes.size())
+    {
+      u8 rest[4]{};
+      std::memcpy(rest, bytes.data() + whole, bytes.size() - whole);
+      wgpuQueueWriteBuffer(m_device_ref.get_queue(), m_handle, start + whole, rest, sizeof(rest));
+    }
+    return true;
   }
 
-  auto WebGPUBuffer::invalidate() -> void
+  auto WebGPUBuffer::read(u64 offset, Span<u8> out) -> Result<void>
   {
-    if (!m_host_visible || !m_handle || m_alloc_size == 0)
-      return;
-
-    auto &logger = auxid::get_thread_logger();
+    if (!m_host_visible)
+      return fail(Status::Unsupported, "the CPU cannot see this buffer");
     if (!m_device_ref.supports_timed_wait())
-    {
-      logger.warn("WebGPU invalidate_buffer requires TimedWaitAny (-sASYNCIFY or -sJSPI on Emscripten)");
-      return;
-    }
+      return fail(Status::Unsupported, "reading a buffer needs -sASYNCIFY or -sJSPI on the web");
 
     WGPUBufferDescriptor staging_desc = WGPU_BUFFER_DESCRIPTOR_INIT;
     staging_desc.label = wgpu_sv("iaghi_readback_staging");
@@ -177,7 +167,7 @@ namespace ghi
 
     WGPUBuffer staging = wgpuDeviceCreateBuffer(m_device_ref.get_handle(), &staging_desc);
     if (!staging)
-      return;
+      return fail(Status::OutOfMemory, "no memory for reading a buffer");
 
     WGPUCommandEncoderDescriptor enc_desc = WGPU_COMMAND_ENCODER_DESCRIPTOR_INIT;
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(m_device_ref.get_handle(), &enc_desc);
@@ -198,8 +188,10 @@ namespace ghi
     WGPUFuture map_future =
         wgpuBufferMapAsync(staging, WGPUMapMode_Read, 0, static_cast<usize>(m_alloc_size), cb);
     WGPUFutureWaitInfo wait_info{map_future, WGPU_FALSE};
-    if (wgpuInstanceWaitAny(m_device_ref.get_instance(), 1, &wait_info, UINT64_MAX) == WGPUWaitStatus_Success &&
-        map_status == WGPUMapAsyncStatus_Success)
+    const bool is_mapped =
+        wgpuInstanceWaitAny(m_device_ref.get_instance(), 1, &wait_info, UINT64_MAX) == WGPUWaitStatus_Success &&
+        map_status == WGPUMapAsyncStatus_Success;
+    if (is_mapped)
     {
       const void *mapped = wgpuBufferGetConstMappedRange(staging, 0, static_cast<usize>(m_alloc_size));
       if (mapped)
@@ -209,6 +201,10 @@ namespace ghi
 
     wgpuBufferDestroy(staging);
     wgpuBufferRelease(staging);
+    if (!is_mapped)
+      return fail(Status::IoError, "the GPU did not give the contents of a buffer");
+    std::memcpy(out.data(), m_cpu_shadow.data() + offset, out.size());
+    return {};
   }
 
   auto WebGPUBackend::create_buffers(Device device, Span<const BufferDesc> descs, Span<Buffer *const> out_handles)
@@ -220,12 +216,12 @@ namespace ghi
     for (const auto &desc : descs)
     {
       const bool is_dynamic =
-          (static_cast<u32>(desc.usage) & static_cast<u32>(EBufferUsage::DynamicOffsetUniform)) != 0 ||
-          (static_cast<u32>(desc.usage) & static_cast<u32>(EBufferUsage::DynamicOffsetStorage)) != 0;
+          (static_cast<u32>(desc.usage) & static_cast<u32>(BufferUsage::DynamicOffsetUniform)) != 0 ||
+          (static_cast<u32>(desc.usage) & static_cast<u32>(BufferUsage::DynamicOffsetStorage)) != 0;
 
       const bool is_frame_bound =
-          (static_cast<u32>(desc.usage) & static_cast<u32>(EBufferUsage::FrameBoundUniform)) != 0 ||
-          (static_cast<u32>(desc.usage) & static_cast<u32>(EBufferUsage::FrameBoundStorage)) != 0;
+          (static_cast<u32>(desc.usage) & static_cast<u32>(BufferUsage::FrameBoundUniform)) != 0 ||
+          (static_cast<u32>(desc.usage) & static_cast<u32>(BufferUsage::FrameBoundStorage)) != 0;
 
       auto buffer_res =
           WebGPUBuffer::create(*dev, desc.size_bytes, map_buffer_usage_enum_to_wgpu(static_cast<u32>(desc.usage)),
@@ -261,27 +257,15 @@ namespace ghi
     }
   }
 
-  auto WebGPUBackend::map_frame_bound_buffer(Device device, Buffer buffer) -> void *
+  auto WebGPUBackend::write_buffer(Device device, Buffer buffer, u64 offset, Span<const u8> bytes) -> Result<bool>
   {
-    auto *dev = reinterpret_cast<WebGPUDevice *>(device);
-    return reinterpret_cast<WebGPUBuffer *>(buffer)->map(dev->get_swapchain().get_current_frame_index());
+    return reinterpret_cast<WebGPUBuffer *>(buffer)->write(
+        reinterpret_cast<WebGPUDevice *>(device)->get_swapchain().get_current_frame_index(), offset, bytes);
   }
 
-  auto WebGPUBackend::map_buffer(Device device, Buffer buffer) -> void *
+  auto WebGPUBackend::read_buffer(Device device, Buffer buffer, u64 offset, Span<u8> out) -> Result<void>
   {
     AU_UNUSED(device);
-    return reinterpret_cast<WebGPUBuffer *>(buffer)->map(0);
+    return reinterpret_cast<WebGPUBuffer *>(buffer)->read(offset, out);
   }
-
-  auto WebGPUBackend::unmap_buffer(Device device, Buffer buffer) -> void
-  {
-    AU_UNUSED(device);
-    reinterpret_cast<WebGPUBuffer *>(buffer)->unmap();
-  }
-
-  auto WebGPUBackend::invalidate_buffer(Device device, Buffer buffer) -> void
-  {
-    AU_UNUSED(device);
-    reinterpret_cast<WebGPUBuffer *>(buffer)->invalidate();
-  }
-} // namespace ghi
+} // namespace iaghi::backend

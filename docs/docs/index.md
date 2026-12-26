@@ -2,7 +2,7 @@
 
 **IA Graphics Hardware Interface** — a C++20 graphics and compute library over Vulkan 1.3 and WebGPU (WebAssembly).
 
-IAGHI reduces graphics API boilerplate while keeping explicit control: opaque handles, dynamic rendering, simplified resource states, and Auxid `Result<T>` error handling.
+IAGHI reduces graphics API boilerplate while keeping explicit control: a `Device` and its ids, dynamic rendering, simplified resource states, and Auxid `Result<T>` error handling.
 
 ## Requirements
 
@@ -18,20 +18,20 @@ Link against the CMake target `IAGHI` and import modules (no public headers):
 
 ```cpp
 import iaghi;
-import iaghi.utils; // optional: GLSL compile, staging, default textures
+import iaghi.utils; // optional: GLSL shaders, image files
 ```
 
 See the [README](https://github.com/auxid-org/iaghi#quick-start) for a complete program.
 
 ## Features
 
-- Batch create/destroy for buffers, images, and samplers
-- Simplified synchronization via `EResourceState`
+- Buffers, images and samplers, known by ids that notice when they are out of date
+- Simplified synchronization via `ResourceState`
 - Dynamic descriptor tables and binding layouts
 - SPIR-V (Vulkan) and WGSL (WebGPU) shaders, off-screen rendering, render-to-texture
-- Synchronous and asynchronous (`create_device_async`) device initialization
+- Synchronous and asynchronous (`Device::create_async()`) device initialization
 - Automatic GPU selection (discrete → integrated → virtual)
-- Optional `iaghi.utils` for GLSL→SPIR-V, image loading, and defaults
+- Optional `iaghi.utils` for GLSL→SPIR-V and image loading
 
 ## Examples
 
@@ -51,10 +51,10 @@ Generated from Doxygen comments in the public modules. Start here:
 
 - [API overview](iaghi/links.md)
 - [Main module (`iaghi`)](iaghi/iaghi_8cppm.md)
-- [Definitions (`iaghi.definitions`)](iaghi/iaghi-definitions_8cppm.md)
-- [`ghi` namespace](iaghi/namespaceghi.md)
-- [Utils (`iaghi.utils`)](iaghi/iaghi-utils_8cppm.md)
-- [`ghi::utils` namespace](iaghi/namespaceghi_1_1utils.md)
+- [Types (`iaghi.types`)](iaghi/iaghi_8types_8cppm.md)
+- [`iaghi` namespace](iaghi/namespaceiaghi.md)
+- [Utils (`iaghi.utils`)](iaghi/iaghi_8utils_8cppm.md)
+- [`iaghi::utils` namespace](iaghi/namespaceiaghi_1_1utils.md)
 
 ## License
 

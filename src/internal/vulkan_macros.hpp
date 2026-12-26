@@ -9,7 +9,7 @@
 
 #pragma once
 
-namespace ghi
+namespace iaghi::backend
 {
   [[nodiscard]] inline auto vk_check(VkResult result, const char *description) -> au::Result<void>
   {
@@ -17,7 +17,7 @@ namespace ghi
       return {};
     return au::fail("'{}' failed with code {}", description, static_cast<au::u64>(result));
   }
-} // namespace ghi
+} // namespace iaghi::backend
 
 #define VK_CALL(call, description)                                                                                     \
   do                                                                                                                   \
